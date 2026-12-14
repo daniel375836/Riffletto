@@ -1,6 +1,45 @@
 # Riffletto
 
-Native music search, downloads, metadata and trimming. Development preview — not a signed or App Store release.
+**Turn a song list into an organized music folder.**
+
+Riffletto is a native desktop app that brings yt-dlp downloads, artist tags, audio previews and trimming into one place. Paste your list, choose the recordings you want, and save audio files ready for a local player such as VLC.
+
+![Riffletto desktop interface with song list, recording controls and activity panel](docs/images/desktop.png)
+*Actual desktop interface on Linux, showing fictional example song names. Appearance varies by operating system.*
+
+## Why use Riffletto?
+
+- **Prepare a whole list at once.** Paste song titles and artists instead of entering a separate terminal command for every track.
+- **Keep your library recognizable.** Save files as `Song - Artist.webm`, with title and artist tags embedded. Album, genre and year are optional.
+- **Choose the right recording.** Review search matches before downloading. Every song starts on Don’t Download; selecting first matches for all songs is an explicit shortcut.
+- **Keep the part you want.** Listen in the app and drag the waveform handles to cut an intro or a long ending. Editing a saved song creates a separate copy.
+- **See what is happening.** The activity panel shows commands, progress, completed song counts, downloaded MB and transfer speed.
+- **Build a local collection.** Choose your save folder, then copy the files to another device or open them in VLC. Existing matching files are skipped.
+
+It is useful for people who already use yt-dlp, maintain an offline music folder, or want downloading and tagging in one desktop workflow.
+
+## Listen and trim
+
+![Audio preview and trim selection with draggable mint handles](docs/images/trim.png)
+*Actual trim editor using a generated test tone. The highlighted region is the section to keep.*
+
+Click **Listen / trim** beside a song, preview the audio, and adjust the selection. Use **Trim a saved song** for an existing audio file. Cached previews can be reused for the download.
+
+## A simple workflow
+
+1. Paste one `Song - Artist` per line, or import the publicly visible titles from a Spotify playlist.
+2. Click **Find Recordings All** and review the results.
+3. Choose a recording, optionally edit its tags, and preview or trim it.
+4. Click **Download song** for one track or **Download all** for the selected recordings.
+5. Open **Music folder** to find the saved audio.
+
+Spotify import reads playlist names and artists, not Spotify audio. Downloads come from the selected YouTube recording. Only download recordings you are authorized to download.
+
+## Download a preview
+
+Open [GitHub Actions](https://github.com/daniel375836/Riffletto/actions), select the latest successful **Platform checks** run, and download the artifact for your operating system. Extract the entire archive before opening it. GitHub sign-in is required to download artifacts.
+
+These are **unsigned development previews**. FFmpeg (including ffprobe) and Deno must be installed separately. Automated tests and builds pass on Windows, macOS and Linux; physical-device playback still needs manual testing. There is no iOS release.
 
 ## Platforms
 
