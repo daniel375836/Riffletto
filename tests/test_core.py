@@ -1,6 +1,6 @@
 import sys, pathlib, errno, json, urllib.request, urllib.error
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/'desktop'))
-import app, companion
+import app
 import pytest
 
 def test_parse():
@@ -20,15 +20,6 @@ def test_publish(tmp_path,monkeypatch):
 def test_bad_folder_unlocks(tmp_path,monkeypatch):
     path=tmp_path/'file';path.write_text('x');monkeypatch.setattr(app,'MUSIC',path)
     app.STATE['busy']=True;app.download([]);assert not app.STATE['busy']
-def test_bridge_requires_key():
-    server=companion.start_server()
-    try:
-        url=f'http://127.0.0.1:{server.server_port}/api/state'
-        with pytest.raises(urllib.error.HTTPError) as error:urllib.request.urlopen(url)
-        assert error.value.code==401
-        request=urllib.request.Request(url,headers={'Authorization':'Bearer '+server.token})
-        assert 'rows' in json.load(urllib.request.urlopen(request))
-    finally:server.shutdown();server.server_close()
 def test_desktop_smoke(monkeypatch):
     monkeypatch.setenv('QT_QPA_PLATFORM','offscreen')
     from PySide6.QtWidgets import QApplication
@@ -37,3 +28,23 @@ def test_desktop_smoke(monkeypatch):
     window=Window();window.render(app.parse('Song - Artist','title'))
     assert window.cards[0].choice.currentIndex()==0
     window.close()
+
+def test_audio_trim_tag_and_duplicate(tmp_path,monkeypatch):
+    import shutil, subprocess
+    ffmpeg=shutil.which('ffmpeg');probe=shutil.which('ffprobe')
+    if not ffmpeg or not probe:pytest.skip('FFmpeg is required for audio integration checks')
+    monkeypatch.setattr(app,'FFMPEG',ffmpeg)
+    source=tmp_path/'source.webm';trimmed=tmp_path/'trim.webm';tagged=tmp_path/'tagged.webm'
+    subprocess.run([ffmpeg,'-v','error','-f','lavfi','-i','sine=frequency=440:duration=3','-c:a','libopus',str(source)],check=True)
+    app.trim(source,trimmed,'0.5','2.0')
+    app.tag(trimmed,tagged,'Test Song','Test Artist','Test Album','Rock','2026')
+    data=json.loads(subprocess.check_output([probe,'-v','error','-show_format','-of','json',str(tagged)]))
+    assert abs(float(data['format']['duration'])-1.5)<.1
+    tags={k.lower():v for k,v in data['format']['tags'].items()}
+    assert tags['title']=='Test Song' and tags['artist']=='Test Artist'
+    assert tags['album']=='Test Album' and tags['genre']=='Rock'
+    monkeypatch.setattr(app,'MUSIC',tmp_path)
+    target=tmp_path/'Test Song - Test Artist.webm';app.publish(tagged,target)
+    assert app.existing('test song','test artist')==target
+    with pytest.raises(FileExistsError):app.publish(tagged,target)
+    assert source.exists()

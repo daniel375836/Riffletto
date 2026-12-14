@@ -143,7 +143,7 @@ class SongCard(QGroupBox):
 
 class Window(QMainWindow):
     def __init__(self):
-        super().__init__();self.setWindowTitle('Riffletto');self.resize(1200,800);self.cards=[];self.log_cursor=0;self.pending=False;self.companion=None
+        super().__init__();self.setWindowTitle('Riffletto');self.resize(1200,800);self.cards=[];self.log_cursor=0;self.pending=False
         self.setWindowIcon(QIcon(str(config.ROOT/'assets/riffletto.svg')))
         root=QWidget();self.setCentralWidget(root);outer=QVBoxLayout(root)
         header=QHBoxLayout();heading=QLabel('♫  Riffletto');heading.setStyleSheet('font-size:28px;font-weight:700');header.addWidget(heading);header.addStretch()
@@ -159,7 +159,7 @@ class Window(QMainWindow):
         left.addLayout(actions)
         tools=QHBoxLayout()
         for label,action in [('Trim a saved song',self.trim_saved),('Music folder',self.open_folder),('Save location…',self.folder)]:tools.addWidget(button(label,action))
-        left.addLayout(tools);left.addWidget(button('Connect iPhone',self.connect_phone))
+        left.addLayout(tools)
         self.songs=QVBoxLayout();left.addLayout(self.songs);left.addStretch()
         right=QWidget();activity=QVBoxLayout(right);activity.addWidget(QLabel('Activity'))
         self.log=QPlainTextEdit();self.log.setReadOnly(True);self.log.setMaximumBlockCount(2000);activity.addWidget(self.log)
@@ -176,7 +176,7 @@ class Window(QMainWindow):
         def finished(value):
             self.pending=False;app.STATE['busy']=False;self.left.setEnabled(True);done(value)
         def failed(message):
-            finished(None);self.error(message)
+            self.pending=False;app.STATE['busy']=False;self.left.setEnabled(True);self.error(message)
         QThreadPool.globalInstance().start(Work(fn,finished,failed))
     def render(self,rows):
         while self.songs.count():self.songs.takeAt(0).widget().deleteLater()
@@ -228,14 +228,6 @@ class Window(QMainWindow):
     def open_folder(self):
         try:app.MUSIC.mkdir(parents=True,exist_ok=True);QDesktopServices.openUrl(QUrl.fromLocalFile(str(app.MUSIC)))
         except OSError as e:self.error(str(e))
-    def connect_phone(self):
-        from companion import start_server, connection_addresses
-        if self.companion:
-            self.companion.shutdown();self.companion.server_close();self.companion=None;self.status.setText('iPhone sharing stopped.');return
-        self.companion=start_server('0.0.0.0',0)
-        dialog=QMessageBox(self);dialog.setWindowTitle('Connect iPhone');dialog.setText('Use the same trusted Wi-Fi. Enter one of these addresses and the pairing key in the iPhone app. Click Connect iPhone again to stop sharing.')
-        dialog.setInformativeText('\n'.join(connection_addresses(self.companion.server_port))+'\n\nPairing key: '+self.companion.token)
-        dialog.setTextInteractionFlags(Qt.TextSelectableByMouse);dialog.exec()
     def poll(self):
         for sequence,text in list(app.LOG):
             if sequence>self.log_cursor:self.log.appendPlainText(text);self.log_cursor=sequence
@@ -252,7 +244,6 @@ class Window(QMainWindow):
     def closeEvent(self,event):
         if self.pending or app.STATE['busy']:
             self.error('Wait for the current operation to finish before closing.');event.ignore();return
-        if self.companion:self.companion.shutdown();self.companion.server_close()
         super().closeEvent(event)
 
 def main():
