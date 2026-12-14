@@ -1,0 +1,32 @@
+name: Platform checks
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r desktop/requirements-desktop.txt pytest pyinstaller
+      - run: python -m pytest tests -q
+      - run: python -m PyInstaller --noconfirm --windowed --name Riffletto --paths desktop --collect-all yt_dlp --collect-all yt_dlp_ejs --add-data "desktop/assets:assets" desktop/main.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Riffletto-${{ matrix.os }}-unsigned-preview
+          path: dist/
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: cd ios && xcodegen generate
+      - run: xcodebuild -project ios/Riffletto.xcodeproj -scheme Riffletto -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+ <title>Riffletto</title>
+ <desc>A mint green R shaped like a musical note on a charcoal rounded square.</desc>
+ <rect width="512" height="512" rx="112" fill="#171c24"/>
+ <path d="M194 354V140H258C305 140 332 161 332 197C332 232 305 255 258 255H194M256 255L335 358" fill="none" stroke="#80edc5" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+ <ellipse cx="162" cy="359" rx="49" ry="33" transform="rotate(-22 162 359)" fill="#80edc5"/>
+</svg>
