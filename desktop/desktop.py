@@ -3,7 +3,7 @@ import threading
 from pathlib import Path
 import gi
 gi.require_version('Gtk','3.0')
-from gi.repository import Gtk, GLib, Gio, Gdk, Pango, GdkPixbuf
+from gi.repository import Gtk, GLib, Gio, Gdk, Pango
 import app
 from player import Player
 from audio_cache import find_local
@@ -127,7 +127,6 @@ class MusicShelf(Gtk.Application):
         folder=Gtk.Button(label='Music folder');folder.connect('clicked',self.open_music_folder);folder.get_style_context().add_class('quiet')
         self.download_button=Gtk.Button(label='Download all');self.download_button.connect('clicked',self.download);self.download_button.set_sensitive(False);buttons.pack_start(self.download_button,False,False,0)
         self.choose_first=Gtk.Button(label='Select First Matches All');self.choose_first.set_tooltip_text('Select the first search result for every song. This does not verify the recording or start a download.');self.choose_first.set_sensitive(False);self.choose_first.connect('clicked',self.select_first_results);buttons.pack_start(self.choose_first,False,False,0)
-        self.remove_art=Gtk.Button(label='Turn all cover art off');self.remove_art.connect('clicked',self.remove_all_art);buttons.pack_start(self.remove_art,False,False,0)
         edit=Gtk.Button(label='Trim a saved song');edit.connect('clicked',self.edit_saved);tools_row=Gtk.Box(spacing=8);left.pack_start(tools_row,False,False,0);edit.get_style_context().add_class('quiet');tools_row.pack_start(edit,False,False,0);tools_row.pack_start(folder,False,False,0)
         self.status=Gtk.Label(label='Ready',xalign=0);self.status.set_line_wrap(True);self.status.get_style_context().add_class('status');left.pack_start(self.status,False,False,0)
         self.list=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=4)
@@ -246,12 +245,6 @@ class MusicShelf(Gtk.Application):
             self.editors=[];self.song_actions=[]
         for row in app.STATE['rows'][start:]:
             box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8);box.get_style_context().add_class('song')
-            from artwork import current
-            art=Gtk.Image();cover=current(row)
-            if cover:
-                try:art.set_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(str(cover),80,80,True))
-                except Exception:pass
-            box.pack_start(art,False,False,0)
             fields=Gtk.Box(spacing=8);box.pack_start(fields,False,False,0)
             entries={}
             for key in ('title','artist'):
@@ -272,10 +265,6 @@ class MusicShelf(Gtk.Application):
             format_value=Gtk.Entry();format_value.set_text(row.get('format','webm'));entries['format']=format_value
             format_combo.connect('changed',lambda combo,value=format_value:value.set_text(list(app.FORMATS)[combo.get_active()]))
             format_field.pack_start(format_combo,False,False,0);details.pack_start(format_field,False,False,0)
-            cover_toggle=Gtk.CheckButton(label='Cover art');cover_toggle.set_active(row.get('cover_enabled',True))
-            cover_toggle.set_tooltip_text(row.get('cover_status','Match album artwork when finding recordings.'))
-            cover_toggle.connect('toggled',lambda toggle,r=row,image=art,e=entries:self.refresh_art(toggle,r,image,e))
-            details.pack_start(cover_toggle,False,False,0)
             # Keep trim values as models for the waveform editor, without visible time fields.
             for key in ('start','end'):
                 entry=Gtk.Entry();entry.set_text(row.get(key,''));entries[key]=entry
@@ -293,11 +282,9 @@ class MusicShelf(Gtk.Application):
             download_one.set_sensitive(combo.get_active()>0);combo.connect('changed',lambda c,b=download_one:b.set_sensitive(not app.STATE['busy'] and c.get_active()>0))
             self.song_actions.append((preview,download_one,combo))
             status=Gtk.Label(label=row['status'],xalign=0);status.set_line_wrap(True);status.set_selectable(True);box.pack_start(status,False,False,0)
-            for key in ('title','artist','album'):entries[key].connect('changed',lambda _,image=art:image.clear())
             self.list.pack_start(box,False,False,0);self.editors.append((entries,combo,status))
             for key in ('title','artist'):entries[key].connect('changed',self.ensure_blank_cards)
         self.list.show_all()
-        self.remove_art.set_label('Turn all cover art off' if getattr(self,'all_art_enabled',True) else 'Turn all cover art on')
         self.ensure_blank_cards()
     def preview_song(self,row,combo,entries):
         if app.STATE['busy']:return
@@ -328,22 +315,6 @@ class MusicShelf(Gtk.Application):
         if local:player.load(local)
         else:player.load_youtube(row['candidates'][choice]['url'])
         dialog.run();row.update(start=entries['start'].get_text(),end=entries['end'].get_text());dialog.destroy()
-    def refresh_art(self,toggle,row,image,entries):
-        from artwork import current
-        row.update({k:entries[k].get_text().strip() for k in ('title','artist','album')})
-        row['cover_enabled']=toggle.get_active();image.clear()
-        cover=current(row)
-        if cover:
-            try:image.set_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(str(cover),80,80,True))
-            except Exception:pass
-        image.set_visible(toggle.get_active())
-    def remove_all_art(self,*_):
-        if app.STATE['busy']:return
-        enabled=not getattr(self,'all_art_enabled',True);self.all_art_enabled=enabled
-        for row,(entries,combo,_) in zip(app.STATE['rows'],self.editors):
-            row.update({k:e.get_text().strip() for k,e in entries.items()})
-            row.update(cover_enabled=enabled,choice=combo.get_active()-1 if combo.get_active()>0 else None)
-        self.render()
     def select_first_results(self,*_):
         if app.STATE['busy']:return
         count=0

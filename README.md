@@ -58,10 +58,4 @@ The Linux GTK setup is documented in `desktop/INSTALL.md`. The existing Linux in
 
 Only download recordings you are authorized to download. Spotify import reads public playlist metadata, not Spotify audio. The source excludes personal songs, account information, logs, settings and dependencies. Installed sizes vary by platform; the earlier Linux size is not an estimate for Qt packages.
 
-## Album artwork
-
-Cover art is enabled by default under Optional details. Find Recordings All searches MusicBrainz for matching song and artist names and fetches a release cover from the Cover Art Archive. Entering an album narrows the match. Without an album, official non-compilation albums are preferred, then earlier releases. Matching can still choose a different edition; inspect the preview and turn it off if necessary.
-
-The button beside Select First Matches All toggles all current cards between Turn all cover art off and Turn all cover art on. It does not modify saved files. MP3, M4A and FLAC embed images; WebM, Opus, OGG and WAV save a separate same-named JPEG. Whether a player displays separate images depends on the player. Missing artwork or an unavailable service does not block audio downloads. Queries send the entered title, artist and album-derived selection to public artwork services.
-
-Artwork cache is limited to 20 MB. Desktop dependencies include only Qt Essentials and Addons, without the separate WebEngine/PDF packages.
+Desktop dependencies include Qt Essentials and Addons, without the separate WebEngine/PDF packages.

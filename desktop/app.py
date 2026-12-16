@@ -92,8 +92,6 @@ def search(rows):
                 row['status']='Choose a recording' if row['candidates'] else 'No matches'
                 log(f"Found {len(row['candidates'])} recordings for {row['title']} — {row['artist']}")
             except Exception as e:row['status']='Search failed';row['error']=str(e)
-            from artwork import match
-            match(row)
         STATE['message']='Choose the recordings you want. All songs start on Don’t Download.'
     finally:STATE['busy']=False
 
@@ -108,13 +106,11 @@ def existing(title,artist,format='webm'):
     target=clean(title+' - '+artist)+'.'+format
     return next((p for p in MUSIC.glob('*.'+format) if p.name.casefold()==target.casefold()),None)
 
-def tag(source,dest,title,artist,album='',genre='',year='',cover=None):
+def tag(source,dest,title,artist,album='',genre='',year=''):
     format=Path(dest).suffix.lower().lstrip('.')
     if format not in FORMATS:raise ValueError('Choose a supported file type.')
     codec=FORMAT_CODECS[format]
     args=[FFMPEG,'-nostdin','-v','error','-i',str(source),'-map','0:a:0','-vn',*codec,'-map_metadata','-1']
-    if cover and format in ('mp3','m4a','flac'):
-        args=[FFMPEG,'-nostdin','-v','error','-i',str(source),'-i',str(cover),'-map','0:a:0','-map','1:v:0',*codec,'-c:v','mjpeg','-disposition:v:0','attached_pic','-map_metadata','-1']
     for scope in ('',' :a:0'):
         flag='-metadata' if not scope else '-metadata:s:a:0'
         for key,value in [('title',title),('artist',artist),('album_artist',artist),('album',album),('genre',genre),('date',year)]:
@@ -151,23 +147,11 @@ def download(rows):
                     tagged=tmp/('tagged.'+format)
                     if row.get('start') or row.get('end'):
                         trimmed=tmp/'trimmed.webm';trim(source,trimmed,row.get('start',''),row.get('end',''));source=trimmed
-                    from artwork import match
-                    cover=match(row)
-                    try:tag(source,tagged,row['title'],row['artist'],row.get('album',''),row.get('genre',''),row.get('year',''),cover)
-                    except Exception:
-                        if not cover:raise
-                        tagged.unlink(missing_ok=True);log('Cover embedding failed; saving audio without embedded artwork')
-                        tag(source,tagged,row['title'],row['artist'],row.get('album',''),row.get('genre',''),row.get('year',''))
+                    tag(source,tagged,row['title'],row['artist'],row.get('album',''),row.get('genre',''),row.get('year',''))
                     dest=MUSIC/(clean(row['title']+' - '+row['artist'])+'.'+format)
                     # Atomic publish without overwriting an existing song.
                     try:publish(tagged,dest)
                     except FileExistsError:row['status']='Already in library';log('Skipped existing file: '+row['title']);continue
-                    if cover and format not in ('mp3','m4a','flac'):
-                        import shutil
-                        try:
-                            with dest.with_suffix('.jpg').open('xb') as image: image.write(Path(cover).read_bytes())
-                        except FileExistsError:pass
-                        except OSError as error:log('Could not save cover image: '+str(error))
                     row['status']='Complete';row['file']=str(dest);log('Saved and verified: '+str(dest))
             except Exception as e:row['status']='Failed';row['error']=str(e)
             finally:
