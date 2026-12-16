@@ -73,3 +73,19 @@ def test_manual_startup_and_add(monkeypatch):
     window.task=lambda fn,done:done(fn())
     window.search();assert len(captured)==1 and captured[0]['title']=='Song'
     window.close()
+
+def test_mp3_output_and_format_duplicates(tmp_path,monkeypatch):
+    import shutil,subprocess
+    ffmpeg=shutil.which('ffmpeg');probe=shutil.which('ffprobe')
+    if not ffmpeg or not probe:pytest.skip('FFmpeg required')
+    monkeypatch.setattr(app,'FFMPEG',ffmpeg);monkeypatch.setattr(app,'MUSIC',tmp_path)
+    source=tmp_path/'Song - Artist.webm';output=tmp_path/'Song - Artist.mp3'
+    subprocess.run([ffmpeg,'-v','error','-f','lavfi','-i','sine=duration=1','-c:a','libopus',str(source)],check=True)
+    assert app.existing('Song','Artist','mp3') is None
+    app.tag(source,output,'Song','Artist')
+    data=json.loads(subprocess.check_output([probe,'-v','error','-show_streams','-show_format','-of','json',str(output)]))
+    assert data['streams'][0]['codec_name']=='mp3'
+    assert data['format']['tags']['artist']=='Artist'
+    assert app.existing('Song','Artist')==source
+    assert app.existing('Song','Artist','mp3')==output
+    with pytest.raises(ValueError):app.existing('Song','Artist','exe')

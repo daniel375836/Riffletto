@@ -122,10 +122,12 @@ class SongCard(QGroupBox):
         form=QFormLayout();layout.addLayout(form);self.fields={}
         for key,label in [('title','Song title'),('artist','Artist')]:
             entry=QLineEdit(row.get(key,''));form.addRow(label,entry);self.fields[key]=entry
-        self.optional=QGroupBox('Optional details · Album, Genre, Year');self.optional.setCheckable(True);self.optional.setChecked(False)
+        self.optional=QGroupBox('Optional details · Album, Genre, Year, File type');self.optional.setCheckable(True);self.optional.setChecked(False)
         details=QWidget();details_form=QFormLayout(details)
         for key in ['album','genre','year']:
             entry=QLineEdit(row.get(key,''));details_form.addRow(key.title(),entry);self.fields[key]=entry
+        self.format=QComboBox();self.format.addItems(['WebM (default)','MP3']);self.format.setCurrentIndex(1 if row.get('format')=='mp3' else 0);details_form.addRow('File type',self.format)
+        self.format.currentIndexChanged.connect(lambda index:row.update(format='mp3' if index else 'webm'))
         box=QVBoxLayout(self.optional);box.addWidget(details);details.hide();self.optional.toggled.connect(details.setVisible);layout.addWidget(self.optional)
         self.choice=QComboBox();self.choice.addItem('Don’t Download')
         for candidate in row['candidates']:
@@ -255,9 +257,19 @@ class Window(QMainWindow):
         for card in self.cards:card.status.setText(card.row.get('status','')+(' · '+card.row['error'] if card.row.get('error') else ''))
     def toggle_theme(self):self.theme='light' if self.theme=='dark' else 'dark';config.save_setting('theme',self.theme);self.apply_theme()
     def apply_theme(self):
-        dark=self.theme=='dark';bg,card,fg,edge=('#171b24','#252d3b','#f3f6fa','#4c5b70') if dark else ('#edf1f6','#ffffff','#1b293b','#899bb0')
+        dark=self.theme=='dark';bg,card,fg,edge=('#171b24','#252d3b','#f3f6fa','#4c5b70') if dark else ('#edf1f6','#ffffff','#172638','#64758b')
         self.theme_button.setText('☀' if dark else '☾');self.theme_button.setToolTip('Switch to light mode' if dark else 'Switch to dark mode')
         self.setStyleSheet(f'''QWidget {{background:{bg};color:{fg};font-size:13px;}} QGroupBox,QPlainTextEdit,QLineEdit,QComboBox,QDoubleSpinBox {{background:{card};border:1px solid {edge};border-radius:8px;padding:8px;}} QGroupBox {{margin-top:10px;}} QPushButton {{background:{card};border:1px solid {edge};border-radius:10px;padding:10px;}} QPushButton:hover {{border-color:#37aa8a;}} QPushButton:disabled {{color:#8290a0;}} QProgressBar {{border:1px solid {edge};border-radius:8px;text-align:center;min-height:28px;}} QProgressBar::chunk {{background:#37aa8a;border-radius:8px;}} QScrollArea {{border:0;}}''')
+        if not dark:
+            self.setStyleSheet(self.styleSheet()+"""
+QPushButton,QComboBox {background:#dce6f2;color:#172638;border:1px solid #64758b;}
+QPushButton:hover {background:#c4d7ed;border:1px solid #304e73;}
+QPushButton:pressed {background:#adc8e7;}
+QPushButton:disabled {background:#e5e9ef;color:#576577;border-color:#9aa6b5;}
+QLineEdit:focus,QPlainTextEdit:focus {border:2px solid #16785f;}
+QGroupBox::title {color:#172638;}
+QComboBox QAbstractItemView {background:white;color:#172638;selection-background-color:#c4d7ed;selection-color:#172638;}
+""")
     def closeEvent(self,event):
         if self.pending or app.STATE['busy']:
             self.error('Wait for the current operation to finish before closing.');event.ignore();return

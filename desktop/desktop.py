@@ -143,6 +143,26 @@ class MusicShelf(Gtk.Application):
         self.theme='light' if theme=='light' else 'dark'
         colors={'#171a21':'#edf1f6','#eef3eb':'#18212b','#202632':'#ffffff','#ffffff':'#17232d','#30394b':'#dce5ef','#71888d':'#899bad','#49616a':'#d0e3df','#263236':'#e9edf0','#91a0a4':'#465565','#253236':'#ffffff','#47616a':'#d4e9e2','#36454f':'#dbe4e8','#91a6ae':'#84949b','#78cf8b':'#3aa77a','#bce695':'#286a44','#384253':'#a9b8c8'}
         css=re.sub(r'#[0-9a-fA-F]{6}',lambda m:colors.get(m.group(),m.group()),self.dark_css) if self.theme=='light' else self.dark_css
+        if self.theme=='light':
+            css += """
+.riffletto {background-color:#edf1f6;color:#172638;}
+.riffletto label {color:#172638;}
+.riffletto .panel, .riffletto .song {background-color:#ffffff;border:1px solid #718198;}
+.riffletto entry, .riffletto textview text {background-color:#ffffff;color:#172638;}
+.riffletto entry, .riffletto .input-frame {border:1px solid #64758b;}
+.riffletto button, .riffletto button.quiet, .riffletto combobox button {background-color:#dce6f2;background-image:none;color:#172638;border:1px solid #64758b;}
+.riffletto button label, .riffletto combobox label {color:#172638;}
+.riffletto button:hover {background-color:#c4d7ed;border-color:#304e73;}
+.riffletto button:active {background-color:#adc8e7;}
+.riffletto button:disabled {background-color:#e5e9ef;border-color:#9aa6b5;}
+.riffletto button:disabled label {color:#576577;}
+.riffletto .primary {background-color:#147a61;border-color:#0b604b;}
+.riffletto .primary label {color:#ffffff;}
+.riffletto .caption {color:#46576c;}
+.riffletto entry:focus {border:2px solid #16785f;}
+.riffletto progressbar trough {background-color:#e1e7ef;border:1px solid #64758b;}
+.riffletto progressbar text {color:#172638;}
+"""
         self.theme_css.load_from_data(css.encode())
         if hasattr(self,'appearance'):
             self.appearance.set_image(Gtk.Image.new_from_icon_name('weather-clear-night-symbolic' if self.theme=='dark' else 'weather-clear-symbolic',Gtk.IconSize.BUTTON))
@@ -230,13 +250,20 @@ class MusicShelf(Gtk.Application):
             for key in ('title','artist'):
                 field=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=4);field.pack_start(Gtk.Label(label={'title':'Song title','artist':'Artist','album':'Album (optional)'}[key],xalign=0),False,False,0)
                 entry=Gtk.Entry();entry.set_width_chars(12);entry.set_text(row[key]);entry.set_hexpand(True);field.pack_start(entry,False,False,0);fields.pack_start(field,True,True,0);entries[key]=entry
-            optional=Gtk.Expander(label='Optional details · Album, Genre, Year');optional.set_expanded(False);box.pack_start(optional,False,False,0)
+            optional=Gtk.Expander(label='Optional details · Album, Genre, Year, File type');optional.set_expanded(False);box.pack_start(optional,False,False,0)
             details=Gtk.Box(spacing=10,margin_top=10,margin_bottom=8);optional.add(details)
             for key,label,placeholder in [('album','Album','Album name'),('genre','Genre','e.g. Rock, Pop, Country'),('year','Year','e.g. 2024')]:
                 field=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=5);field.pack_start(Gtk.Label(label=label,xalign=0),False,False,0)
                 entry=Gtk.Entry();entry.set_width_chars(6 if key=='year' else 12);entry.set_placeholder_text(placeholder);entry.set_text(row.get(key,''));entry.set_hexpand(key!='year')
                 if key=='year':entry.set_max_length(4);entry.set_input_purpose(Gtk.InputPurpose.DIGITS)
                 field.pack_start(entry,False,False,0);details.pack_start(field,key!='year',key!='year',0);entries[key]=entry
+            format_field=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=5)
+            format_field.pack_start(Gtk.Label(label='File type',xalign=0),False,False,0)
+            format_combo=SongCombo();format_combo.append_text('WebM (default)');format_combo.append_text('MP3')
+            format_combo.set_active(1 if row.get('format')=='mp3' else 0)
+            format_value=Gtk.Entry();format_value.set_text(row.get('format','webm'));entries['format']=format_value
+            format_combo.connect('changed',lambda combo,value=format_value:value.set_text('mp3' if combo.get_active()==1 else 'webm'))
+            format_field.pack_start(format_combo,False,False,0);details.pack_start(format_field,False,False,0)
             # Keep trim values as models for the waveform editor, without visible time fields.
             for key in ('start','end'):
                 entry=Gtk.Entry();entry.set_text(row.get(key,''));entries[key]=entry

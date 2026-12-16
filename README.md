@@ -10,7 +10,7 @@ Riffletto is a native desktop app that brings yt-dlp downloads, artist tags, aud
 ## Why use Riffletto?
 
 - **Prepare a whole list at once.** Paste song titles and artists instead of entering a separate terminal command for every track.
-- **Keep your library recognizable.** Save files as `Song - Artist.webm`, with title and artist tags embedded. Album, genre and year are optional.
+- **Keep your library recognizable.** Save files as `Song - Artist.webm`, with title and artist tags embedded. Album, genre and year are optional. The optional File type selector offers WebM (default) or MP3. MP3 uses high-quality variable-bitrate encoding; converting does not improve the source quality.
 - **Choose the right recording.** Review search matches before downloading. Every song starts on Don’t Download; selecting first matches for all songs is an explicit shortcut.
 - **Keep the part you want.** Listen in the app and drag the waveform handles to cut an intro or a long ending. Editing a saved song creates a separate copy.
 - **See what is happening.** The activity panel shows commands, progress, completed song counts, downloaded MB and transfer speed.

@@ -95,12 +95,14 @@ def search(rows):
         STATE['message']='Choose the recordings you want. All songs start on Don’t Download.'
     finally:STATE['busy']=False
 
-def existing(title,artist):
-    target=clean(title+' - '+artist)+'.webm'
-    return next((p for p in MUSIC.glob('*.webm') if p.name.casefold()==target.casefold()),None)
+def existing(title,artist,format='webm'):
+    if format not in ('webm','mp3'):raise ValueError('Choose WebM or MP3.')
+    target=clean(title+' - '+artist)+'.'+format
+    return next((p for p in MUSIC.glob('*.'+format) if p.name.casefold()==target.casefold()),None)
 
 def tag(source,dest,title,artist,album='',genre='',year=''):
-    args=[FFMPEG,'-nostdin','-v','error','-i',str(source),'-map','0:a:0','-vn','-c:a','copy','-map_metadata','-1']
+    codec=['-c:a','libmp3lame','-q:a','0'] if Path(dest).suffix.lower()=='.mp3' else ['-c:a','copy']
+    args=[FFMPEG,'-nostdin','-v','error','-i',str(source),'-map','0:a:0','-vn',*codec,'-map_metadata','-1']
     for scope in ('',' :a:0'):
         flag='-metadata' if not scope else '-metadata:s:a:0'
         for key,value in [('title',title),('artist',artist),('album_artist',artist),('album',album),('genre',genre),('date',year)]:
@@ -117,7 +119,9 @@ def download(rows):
             if row['choice'] is None:continue
             progress.update(current_bytes=0,current_fraction=0,speed=0)
             try:
-                if existing(row['title'],row['artist']):row['status']='Already in library';log('Skipped existing file: '+row['title']);continue
+                format=row.get('format','webm')
+                if format not in ('webm','mp3'):raise ValueError('Choose WebM or MP3.')
+                if existing(row['title'],row['artist'],format):row['status']='Already in library';log('Skipped existing file: '+row['title']);continue
                 row['status']='Downloading';STATE['message']='Downloading '+row['title']
                 with tempfile.TemporaryDirectory(prefix='music-download-',dir=MUSIC) as tmp:
                     tmp=Path(tmp)
@@ -132,11 +136,11 @@ def download(rows):
                     source=tmp/'source.webm'
                     progress['current_bytes']=source.stat().st_size
                     row['status']='Tagging and checking audio'
-                    tagged=tmp/'tagged.webm'
+                    tagged=tmp/('tagged.'+format)
                     if row.get('start') or row.get('end'):
                         trimmed=tmp/'trimmed.webm';trim(source,trimmed,row.get('start',''),row.get('end',''));source=trimmed
                     tag(source,tagged,row['title'],row['artist'],row.get('album',''),row.get('genre',''),row.get('year',''))
-                    dest=MUSIC/(clean(row['title']+' - '+row['artist'])+'.webm')
+                    dest=MUSIC/(clean(row['title']+' - '+row['artist'])+'.'+format)
                     # Atomic publish without overwriting an existing song.
                     try:publish(tagged,dest)
                     except FileExistsError:row['status']='Already in library';log('Skipped existing file: '+row['title']);continue
