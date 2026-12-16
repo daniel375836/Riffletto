@@ -208,3 +208,17 @@ def publish(source, dest):
         except BaseException:
             if created: Path(dest).unlink(missing_ok=True)
             raise
+
+
+def blank_row():
+    return dict(title='',artist='',album='',genre='',year='',status='Enter a song title and artist',candidates=[],choice=None,error='')
+
+def manual_rows(rows):
+    result=[]
+    for row in rows:
+        title=row.get('title','').strip();artist=row.get('artist','').strip()
+        if not title and not artist:continue
+        if not title or not artist:raise ValueError('Enter both a song title and artist, or leave the card empty.')
+        row.update(title=title,artist=artist);result.append(row)
+    if not result:raise ValueError('Enter at least one song title and artist.')
+    return result

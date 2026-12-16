@@ -27,7 +27,7 @@ Click **Listen / trim** beside a song, preview the audio, and adjust the selecti
 
 ## A simple workflow
 
-1. Paste one `Song - Artist` per line, or import the publicly visible titles from a Spotify playlist.
+1. Type a title and artist into the cards—three blank cards are always available as you type. You can also paste one `Song - Artist` per line or import the publicly visible titles from a Spotify playlist.
 2. Click **Find Recordings All** and review the results.
 3. Choose a recording, optionally edit its tags, and preview or trim it.
 4. Click **Download song** for one track or **Download all** for the selected recordings.

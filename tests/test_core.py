@@ -48,3 +48,28 @@ def test_audio_trim_tag_and_duplicate(tmp_path,monkeypatch):
     assert app.existing('test song','test artist')==target
     with pytest.raises(FileExistsError):app.publish(tagged,target)
     assert source.exists()
+
+def test_manual_rows():
+    rows=[app.blank_row() for _ in range(3)]
+    rows[1].update(title='  Song  ',artist='Artist')
+    assert app.manual_rows(rows)==[rows[1]]
+    assert rows[1]['title']=='Song'
+    rows[0]['title']='Incomplete'
+    with pytest.raises(ValueError):app.manual_rows(rows)
+
+def test_manual_startup_and_add(monkeypatch):
+    monkeypatch.setenv('QT_QPA_PLATFORM','offscreen')
+    from PySide6.QtWidgets import QApplication
+    from qt_app import Window
+    application=QApplication.instance() or QApplication([])
+    window=Window();assert len(window.cards)==3
+    window.cards[0].fields['title'].setText('Song')
+    window.cards[0].fields['artist'].setText('Artist')
+    assert len(window.cards)==4
+    assert sum(not c.fields['title'].text() and not c.fields['artist'].text() for c in window.cards)==3
+    assert window.cards[0].fields['title'].text()=='Song'
+    captured=[]
+    monkeypatch.setattr(app,'search',lambda rows:captured.extend(rows))
+    window.task=lambda fn,done:done(fn())
+    window.search();assert len(captured)==1 and captured[0]['title']=='Song'
+    window.close()

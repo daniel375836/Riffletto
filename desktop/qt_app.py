@@ -134,6 +134,7 @@ class SongCard(QGroupBox):
         layout.addWidget(self.choice)
         actions=QHBoxLayout();actions.addWidget(button('Listen / trim',lambda:window.preview(self)));actions.addWidget(button('Download song',lambda:window.download([self])));layout.addLayout(actions)
         self.status=QLabel(row.get('status',''));self.status.setWordWrap(True);layout.addWidget(self.status)
+        for key in ('title','artist'):self.fields[key].textChanged.connect(window.ensure_blank_cards)
     def sync(self):
         for key,entry in self.fields.items():self.row[key]=entry.text().strip()
         if not self.row['title'] or not self.row['artist']:raise ValueError('Song title and artist are required.')
@@ -167,6 +168,7 @@ class Window(QMainWindow):
         self.progress=QProgressBar();activity.addWidget(self.progress);self.stats=QLabel();activity.addWidget(self.stats);split.addWidget(right);split.setSizes([800,400])
         self.theme=config.settings().get('theme','dark');self.apply_theme()
         self.timer=QTimer(self);self.timer.timeout.connect(self.poll);self.timer.start(250)
+        self.render([app.blank_row() for _ in range(3)])
         missing=config.missing_dependencies()
         if missing:app.log('Setup needed: '+', '.join(missing)+'. See README installation instructions.')
     def error(self,message):QMessageBox.warning(self,'Riffletto',message)
@@ -182,18 +184,33 @@ class Window(QMainWindow):
         while self.songs.count():self.songs.takeAt(0).widget().deleteLater()
         self.cards=[SongCard(row,self) for row in rows]
         for card in self.cards:self.songs.addWidget(card)
+        self.ensure_blank_cards()
     def search(self):
-        try:rows=app.parse(self.text.toPlainText(),'title' if self.order.currentIndex()==0 else 'artist')
+        try:
+            if self.text.toPlainText().strip():
+                rows=app.parse(self.text.toPlainText(),'title' if self.order.currentIndex()==0 else 'artist')
+            else:
+                rows=[]
+                for card in self.cards:
+                    card.row.update({key:entry.text().strip() for key,entry in card.fields.items()})
+                    rows.append(card.row)
+                rows=app.manual_rows(rows)
         except ValueError as e:self.error(str(e));return
         self.task(lambda:(app.search(rows),rows)[1],lambda rows:self.render(rows) if rows is not None else None)
+    def ensure_blank_cards(self,*_):
+        missing=3-sum(not c.fields['title'].text().strip() and not c.fields['artist'].text().strip() for c in self.cards)
+        for _ in range(max(0,missing)):self.add_song()
+    def add_song(self):
+        card=SongCard(app.blank_row(),self);self.cards.append(card);self.songs.addWidget(card)
     def first(self):
         for card in self.cards:
             if card.choice.count()>1:card.choice.setCurrentIndex(1)
     def download(self,cards):
         try:
-            for card in cards:card.sync()
+            for card in cards:
+                if card.choice.currentIndex()>0:card.sync()
         except ValueError as e:self.error(str(e));return
-        rows=[card.row for card in cards if card.row['choice'] is not None]
+        rows=[card.row for card in cards if card.choice.currentIndex()>0]
         if not rows:self.error('Choose at least one recording.');return
         self.task(lambda:app.download(rows))
     def spotify(self):

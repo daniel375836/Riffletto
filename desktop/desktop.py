@@ -134,6 +134,7 @@ class MusicShelf(Gtk.Application):
         self.folder_button=Gtk.Button(label='Save location…');self.folder_button.set_tooltip_text(str(app.MUSIC));self.folder_button.connect('clicked',self.choose_folder);self.folder_button.get_style_context().add_class('quiet');tools_row.pack_end(self.folder_button,False,False,0)
         self.input_handler=self.input.get_buffer().connect('changed',self.schedule_format)
         self.order.connect('changed',self.schedule_format)
+        app.STATE['rows']=[app.blank_row() for _ in range(3)];self.render()
         self.window.show_all();GLib.timeout_add(400,self.poll)
         missing=app.config.missing_dependencies()
         if missing:app.STATE['message']='Setup needed: '+', '.join(missing)+'. See INSTALL.md for installation steps.'
@@ -185,7 +186,7 @@ class MusicShelf(Gtk.Application):
         if app.STATE['busy']:return False
         buf=self.input.get_buffer();text=buf.get_text(buf.get_start_iter(),buf.get_end_iter(),True)
         if not text.strip():
-            app.STATE.update(rows=[],message='Paste a list to see Song title and Artist columns.');self.render();return False
+            app.STATE.update(rows=[app.blank_row() for _ in range(3)],message='Type into the song cards, or paste a list above.');self.render();return False
         try:rows=app.parse(text,'title' if self.order.get_active()==0 else 'artist')
         except Exception as e:
             app.STATE.update(rows=[],message=str(e));self.render();return False
@@ -196,17 +197,33 @@ class MusicShelf(Gtk.Application):
         if self.format_timer:
             GLib.source_remove(self.format_timer);self.format_timer=None;self.format_list()
         rows=app.STATE['rows']
-        if not rows:self.error('Paste a list with a song title and artist on each line.');return
         for row,(entries,combo,status) in zip(rows,self.editors):
             for key,entry in entries.items():row[key]=entry.get_text().strip()
-            if not row['title'] or not row['artist']:self.error('Every row needs a song title and artist.');return
+        try:rows=app.manual_rows(rows)
+        except ValueError as error:self.error(str(error));return
+        app.STATE['rows']=list(rows);self.render()
         app.STATE.update(busy=True,message='Searching for recordings…');self.searching=True
         self.find.set_sensitive(False);self.download_button.set_sensitive(False)
         threading.Thread(target=app.search,args=(rows,),daemon=True).start()
-    def render(self):
-        for child in self.list.get_children():self.list.remove(child)
-        self.editors=[];self.song_actions=[]
-        for row in app.STATE['rows']:
+    def add_song(self,*_):
+        if app.STATE['busy']:return
+        for row,(entries,combo,_) in zip(app.STATE['rows'],self.editors):
+            row.update({key:entry.get_text().strip() for key,entry in entries.items()})
+            row['choice']=combo.get_active()-1 if combo.get_active()>0 else None
+        app.STATE['rows'].append(app.blank_row());self.render()
+    def ensure_blank_cards(self,*_):
+        if app.STATE['busy']:return
+        for row,(entries,combo,_) in zip(app.STATE['rows'],self.editors):
+            row.update({key:entry.get_text().strip() for key,entry in entries.items()})
+        missing=3-sum(not r['title'] and not r['artist'] for r in app.STATE['rows'])
+        if missing>0:
+            start=len(app.STATE['rows']);app.STATE['rows'].extend(app.blank_row() for _ in range(missing))
+            self.render(start)
+    def render(self,start=0):
+        if start==0:
+            for child in self.list.get_children():self.list.remove(child)
+            self.editors=[];self.song_actions=[]
+        for row in app.STATE['rows'][start:]:
             box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8);box.get_style_context().add_class('song')
             fields=Gtk.Box(spacing=8);box.pack_start(fields,False,False,0)
             entries={}
@@ -230,7 +247,7 @@ class MusicShelf(Gtk.Application):
             
             for cell in combo.get_cells():
                 if isinstance(cell,Gtk.CellRendererText):cell.set_property('ellipsize',Pango.EllipsizeMode.END);cell.set_property('width-chars',32)
-            combo.set_active(0);combo.set_sensitive(bool(row['candidates']));box.pack_start(combo,False,False,0)
+            combo.set_active(row['choice']+1 if row.get('choice') is not None else 0);combo.set_sensitive(bool(row['candidates']));box.pack_start(combo,False,False,0)
             actions=Gtk.Box(spacing=8,homogeneous=True);box.pack_start(actions,False,False,0)
             preview=Gtk.Button(label='Listen / trim');preview.connect('clicked',lambda _,r=row,c=combo,e=entries:self.preview_song(r,c,e));actions.pack_start(preview,True,True,0)
             download_one=Gtk.Button(label='Download song');download_one.connect('clicked',lambda _,r=row,c=combo,e=entries:self.download_song(r,c,e));actions.pack_start(download_one,True,True,0)
@@ -238,7 +255,9 @@ class MusicShelf(Gtk.Application):
             self.song_actions.append((preview,download_one,combo))
             status=Gtk.Label(label=row['status'],xalign=0);status.set_line_wrap(True);status.set_selectable(True);box.pack_start(status,False,False,0)
             self.list.pack_start(box,False,False,0);self.editors.append((entries,combo,status))
+            for key in ('title','artist'):entries[key].connect('changed',self.ensure_blank_cards)
         self.list.show_all()
+        self.ensure_blank_cards()
     def preview_song(self,row,combo,entries):
         if app.STATE['busy']:return
         local=find_local(entries['title'].get_text(),entries['artist'].get_text(),row.get('file'))
