@@ -57,7 +57,7 @@ class Waveform(QWidget):
 
 def analyze(path):
     duration=float(subprocess.check_output([config.FFPROBE,'-v','error','-show_entries','format=duration','-of','default=nw=1:nk=1',str(path)],timeout=30))
-    raw=subprocess.check_output([config.FFMPEG,'-nostdin','-v','error','-i',str(path),'-map','0:a:0','-ac','1','-ar','100','-f','f32le','-'],timeout=120)
+    raw=subprocess.check_output([config.FFMPEG,'-nostdin','-v','error','-i',str(path),'-map','0:a:0','-ac','1','-ar','8000','-f','f32le','-'],timeout=120)
     samples=array.array('f');samples.frombytes(raw)
     if sys.byteorder!='little':samples.byteswap()
     step=max(1,len(samples)//800);peaks=[max(abs(v) for v in samples[i:i+step]) for i in range(0,len(samples),step)]
@@ -133,7 +133,7 @@ class SongCard(QGroupBox):
         self.format=QComboBox();self.format.addItems(list(app.FORMATS.values()));self.format.setCurrentIndex(list(app.FORMATS).index(row.get('format','webm')) if row.get('format','webm') in app.FORMATS else 0);details_form.addRow('File type',self.format)
         self.format.currentIndexChanged.connect(lambda index:row.update(format=list(app.FORMATS)[index]))
         self.cover=QCheckBox('Cover art');self.cover.setChecked(row.get('cover_enabled',True));self.cover.setToolTip(row.get('cover_status','Match album artwork when finding recordings.'));details_form.addRow(self.cover)
-        self.cover.toggled.connect(lambda enabled:(row.update(cover_enabled=enabled),self.art.setVisible(enabled)))
+        self.cover.toggled.connect(self.refresh_art)
         box=QVBoxLayout(self.optional);box.addWidget(details);details.hide();self.optional.toggled.connect(details.setVisible);layout.addWidget(self.optional)
         self.choice=QComboBox();self.choice.addItem('Don’t Download')
         for candidate in row['candidates']:
@@ -144,6 +144,12 @@ class SongCard(QGroupBox):
         self.status=QLabel(row.get('status',''));self.status.setWordWrap(True);layout.addWidget(self.status)
         for key in ('title','artist'):self.fields[key].textChanged.connect(window.ensure_blank_cards)
         for key in ('title','artist','album'):self.fields[key].textChanged.connect(self.art.clear)
+    def refresh_art(self,enabled):
+        from artwork import current
+        self.row.update({k:self.fields[k].text().strip() for k in ('title','artist','album')})
+        self.row['cover_enabled']=enabled;self.art.clear();cover=current(self.row)
+        if cover:self.art.setPixmap(QPixmap(str(cover)).scaled(80,80,Qt.KeepAspectRatio,Qt.SmoothTransformation))
+        self.art.setVisible(enabled)
     def sync(self):
         for key,entry in self.fields.items():self.row[key]=entry.text().strip()
         if not self.row['title'] or not self.row['artist']:raise ValueError('Song title and artist are required.')
@@ -165,7 +171,8 @@ class Window(QMainWindow):
         line.addWidget(button('Import Spotify playlist',self.spotify));left.addLayout(line)
         self.text=QPlainTextEdit();self.text.setPlaceholderText('One song per line, for example:\n505 - Arctic Monkeys');self.text.setMaximumHeight(190);left.addWidget(self.text)
         actions=QHBoxLayout()
-        for label,action in [('Find Recordings All',self.search),('Download all',lambda:self.download(self.cards)),('Select First Matches All',self.first),('Remove cover art for all',self.remove_all_art)]:actions.addWidget(button(label,action))
+        for label,action in [('Find Recordings All',self.search),('Download all',lambda:self.download(self.cards)),('Select First Matches All',self.first)]:actions.addWidget(button(label,action))
+        self.art_toggle=button('Turn all cover art off',self.remove_all_art);actions.addWidget(self.art_toggle)
         left.addLayout(actions)
         tools=QHBoxLayout()
         for label,action in [('Trim a saved song',self.trim_saved),('Music folder',self.open_folder),('Save location…',self.folder)]:tools.addWidget(button(label,action))
@@ -198,6 +205,18 @@ class Window(QMainWindow):
         try:
             if self.text.toPlainText().strip():
                 rows=app.parse(self.text.toPlainText(),'title' if self.order.currentIndex()==0 else 'artist')
+                # Preserve user choices when searching the same pasted list again.
+                from collections import defaultdict,deque
+                saved=defaultdict(deque)
+                for card in self.cards:
+                    values={k:e.text().strip() for k,e in card.fields.items()}
+                    saved[(values['title'],values['artist'])].append(dict(card.row,**values))
+                for row in rows:
+                    matches=saved[(row['title'],row['artist'])]
+                    if matches:
+                        old=matches.popleft()
+                        for key in ('album','genre','year','format','cover_enabled','cover_path','cover_key','cover_album','cover_status'):
+                            if key in old:row[key]=old[key]
             else:
                 rows=[]
                 for card in self.cards:
@@ -212,7 +231,9 @@ class Window(QMainWindow):
     def add_song(self):
         card=SongCard(app.blank_row(),self);self.cards.append(card);self.songs.addWidget(card)
     def remove_all_art(self):
-        for card in self.cards:card.cover.setChecked(False);card.art.clear()
+        enabled=not getattr(self,'all_art_enabled',True);self.all_art_enabled=enabled
+        for card in self.cards:card.cover.setChecked(enabled)
+        self.art_toggle.setText('Turn all cover art off' if enabled else 'Turn all cover art on')
     def first(self):
         for card in self.cards:
             if card.choice.count()>1:card.choice.setCurrentIndex(1)

@@ -62,4 +62,6 @@ Only download recordings you are authorized to download. Spotify import reads pu
 
 Cover art is enabled by default under Optional details. Find Recordings All searches MusicBrainz for matching song and artist names and fetches a release cover from the Cover Art Archive. Entering an album narrows the match. Without an album, official non-compilation albums are preferred, then earlier releases. Matching can still choose a different edition; inspect the preview and turn it off if necessary.
 
-Remove cover art for all, beside Select First Matches All, disables artwork for the current cards without modifying saved files. MP3, M4A and FLAC embed images; WebM, Opus, OGG and WAV save a separate same-named JPEG. Whether a player displays separate images depends on the player. Missing artwork or an unavailable service does not block audio downloads. Queries send the entered title, artist and album-derived selection to public artwork services.
+The button beside Select First Matches All toggles all current cards between Turn all cover art off and Turn all cover art on. It does not modify saved files. MP3, M4A and FLAC embed images; WebM, Opus, OGG and WAV save a separate same-named JPEG. Whether a player displays separate images depends on the player. Missing artwork or an unavailable service does not block audio downloads. Queries send the entered title, artist and album-derived selection to public artwork services.
+
+Artwork cache is limited to 20 MB. Desktop dependencies include only Qt Essentials and Addons, without the separate WebEngine/PDF packages.

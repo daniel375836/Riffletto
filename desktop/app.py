@@ -139,7 +139,7 @@ def download(rows):
                     tmp=Path(tmp)
                     from audio_cache import cached_path
                     preview=cached_path(row['candidates'][row['choice']]['url'])
-                    if preview.is_file():
+                    if preview.is_file() and preview.stat().st_size>0:
                         import shutil
                         shutil.copyfile(preview,tmp/'source.webm');log('Reused saved preview audio')
                     else:
