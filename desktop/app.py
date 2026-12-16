@@ -37,7 +37,7 @@ def update_transfer(line):
 
 def run(args, timeout=300):
     log('$ '+shlex.join([str(x) for x in args]))
-    process=subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,bufsize=1)
+    process=subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace',bufsize=1)
     output=[];errors=[]
     def read(pipe,target,is_json=False):
         for line in pipe:
@@ -101,15 +101,49 @@ FORMAT_CODECS = {
  'm4a':['-c:a','aac','-b:a','256k'], 'opus':['-c:a','libopus','-b:a','160k'],
  'ogg':['-c:a','libvorbis','-q:a','6'], 'flac':['-c:a','flac'], 'wav':['-c:a','pcm_s16le']}
 
+_audio_checks={}
+def valid_audio(path):
+    path=Path(path)
+    try:
+        stat=path.stat()
+    except FileNotFoundError:return False
+    try:
+        if stat.st_size==0:return False
+        key=(str(path.resolve()),stat.st_size,stat.st_mtime_ns)
+        if key not in _audio_checks:
+            result=subprocess.run([FFMPEG,'-nostdin','-v','error','-xerror','-i',str(path),'-map','0:a:0','-f','null','-'],capture_output=True,timeout=120)
+            if len(_audio_checks)>128:_audio_checks.clear()
+            _audio_checks[key]=result.returncode==0
+        return _audio_checks[key]
+    except (OSError,subprocess.TimeoutExpired) as error:
+        raise RuntimeError('Could not verify audio; check FFmpeg installation or try again: '+str(error)) from error
+
+_encoder_checks={}
+def output_codec(format):
+    if format!='ogg':return FORMAT_CODECS[format]
+    if FFMPEG not in _encoder_checks:
+        _encoder_checks[FFMPEG]=subprocess.check_output([FFMPEG,'-hide_banner','-encoders'],text=True,timeout=20)
+    if 'libvorbis' in _encoder_checks[FFMPEG]:return FORMAT_CODECS[format]
+    if ' vorbis ' in _encoder_checks[FFMPEG]:
+        log('Using FFmpeg native Vorbis encoder (stereo)')
+        return ['-c:a','vorbis','-strict','experimental','-ac','2','-q:a','6']
+    raise ValueError('This FFmpeg installation has no Vorbis encoder. Install a full FFmpeg build or choose another format.')
+
 def existing(title,artist,format='webm'):
     if format not in FORMATS:raise ValueError('Choose a supported file type.')
     target=clean(title+' - '+artist)+'.'+format
-    return next((p for p in MUSIC.glob('*.'+format) if p.name.casefold()==target.casefold()),None)
+    for path in MUSIC.glob('*.'+format):
+        if path.name.casefold()!=target.casefold():continue
+        if valid_audio(path):return path
+        import uuid
+        backup=path.with_name(path.name+'.incomplete-'+uuid.uuid4().hex[:8])
+        path.rename(backup);log('Preserved unreadable file as '+backup.name)
+    return None
 
 def tag(source,dest,title,artist,album='',genre='',year=''):
     format=Path(dest).suffix.lower().lstrip('.')
     if format not in FORMATS:raise ValueError('Choose a supported file type.')
-    codec=FORMAT_CODECS[format]
+    codec=output_codec(format)
     args=[FFMPEG,'-nostdin','-v','error','-i',str(source),'-map','0:a:0','-vn',*codec,'-map_metadata','-1']
     for scope in ('',' :a:0'):
         flag='-metadata' if not scope else '-metadata:s:a:0'
@@ -135,7 +169,7 @@ def download(rows):
                     tmp=Path(tmp)
                     from audio_cache import cached_path
                     preview=cached_path(row['candidates'][row['choice']]['url'])
-                    if preview.is_file() and preview.stat().st_size>0:
+                    if valid_audio(preview):
                         import shutil
                         shutil.copyfile(preview,tmp/'source.webm');log('Reused saved preview audio')
                     else:

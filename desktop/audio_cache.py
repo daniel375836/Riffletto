@@ -20,11 +20,12 @@ def cached_path(url):return CACHE/(hashlib.sha256(url.encode()).hexdigest()+'.we
 def fetch_preview(url):
  with _LOCK:
   CACHE.mkdir(parents=True,exist_ok=True);dest=cached_path(url)
-  if dest.is_file() and dest.stat().st_size>0:os.utime(dest,None);return dest
+  if app.valid_audio(dest):os.utime(dest,None);return dest
   dest.unlink(missing_ok=True)
   temp=dest.with_name(dest.stem+'.loading.webm')
   try:
    app.yt(['-f','bestaudio[ext=webm]','--newline','--progress','-o',str(temp),url],900)
+   if not app.valid_audio(temp):raise ValueError('Downloaded preview is not playable audio. Please try again.')
    temp.replace(dest)
   finally:
    temp.unlink(missing_ok=True)

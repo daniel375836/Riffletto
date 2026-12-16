@@ -201,8 +201,10 @@ class Window(QMainWindow):
                     matches=saved[(row['title'],row['artist'])]
                     if matches:
                         old=matches.popleft()
-                        for key in ('album','genre','year','format'):
+                        for key in ('album','genre','year','format','start','end'):
                             if key in old:row[key]=old[key]
+                for remaining in saved.values():
+                    rows.extend(app.manual_rows(list(remaining)) if any(r['title'] or r['artist'] for r in remaining) else [])
             else:
                 rows=[]
                 for card in self.cards:
@@ -212,6 +214,12 @@ class Window(QMainWindow):
         except ValueError as e:self.error(str(e));return
         self.task(lambda:(app.search(rows),rows)[1],lambda rows:self.render(rows) if rows is not None else None)
     def ensure_blank_cards(self,*_):
+        empty=[c for c in self.cards if not c.fields['title'].text().strip() and not c.fields['artist'].text().strip()]
+        # Remove trailing unused cards so the edited card keeps its focus.
+        active=self.sender()
+        removable=[c for c in reversed(empty) if active not in c.fields.values()]
+        for card in removable[:max(0,len(empty)-3)]:
+            self.cards.remove(card);self.songs.removeWidget(card);card.deleteLater()
         missing=3-sum(not c.fields['title'].text().strip() and not c.fields['artist'].text().strip() for c in self.cards)
         for _ in range(max(0,missing)):self.add_song()
     def add_song(self):

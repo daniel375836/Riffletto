@@ -122,3 +122,64 @@ def test_research_preserves_optional_choices(monkeypatch):
     window.task=lambda fn,done:done(fn());window.search()
     assert captured[0]['format']=='mp3'
     window.close()
+
+def test_paste_plus_manual_and_trim_survive(monkeypatch):
+    monkeypatch.setenv('QT_QPA_PLATFORM','offscreen')
+    from PySide6.QtWidgets import QApplication
+    from qt_app import Window
+    application=QApplication.instance() or QApplication([]);window=Window()
+    window.text.setPlainText('First - Artist');row=app.parse('First - Artist','title')[0];row.update(start='30',end='90')
+    window.render([row]);window.cards[1].fields['title'].setText('Second');window.cards[1].fields['artist'].setText('Artist')
+    captured=[];monkeypatch.setattr(app,'search',lambda rows:captured.extend(rows));window.task=lambda fn,done:done(fn());window.search()
+    assert [r['title'] for r in captured]==['First','Second']
+    assert captured[0]['start']=='30' and captured[0]['end']=='90'
+    empty=next(c for c in window.cards if not c.fields['title'].text())
+    empty.fields['title'].setText('Temporary');empty.fields['title'].clear()
+    assert sum(not c.fields['title'].text() and not c.fields['artist'].text() for c in window.cards)==3
+    window.close()
+
+def test_zero_byte_is_preserved_not_skipped(tmp_path,monkeypatch):
+    monkeypatch.setattr(app,'MUSIC',tmp_path);bad=tmp_path/'Song - Artist.webm';bad.write_bytes(b'')
+    assert app.existing('Song','Artist') is None
+    assert not bad.exists() and len(list(tmp_path.glob('*.incomplete-*')))==1
+
+def test_corrupt_preview_is_refetched(tmp_path,monkeypatch):
+    import audio_cache
+    monkeypatch.setattr(audio_cache,'CACHE',tmp_path)
+    dest=audio_cache.cached_path('test');dest.write_bytes(b'bad')
+    monkeypatch.setattr(app,'valid_audio',lambda p: pathlib.Path(p).exists() and pathlib.Path(p).read_bytes()==b'valid')
+    calls=[]
+    def fetch(args,timeout):
+        calls.append(args);pathlib.Path(args[args.index('-o')+1]).write_bytes(b'valid')
+    monkeypatch.setattr(app,'yt',fetch)
+    assert audio_cache.fetch_preview('test').read_bytes()==b'valid' and len(calls)==1
+    audio_cache.fetch_preview('test');assert len(calls)==1
+
+def test_native_vorbis_fallback(tmp_path,monkeypatch):
+    import shutil,subprocess
+    ffmpeg=shutil.which('ffmpeg');probe=shutil.which('ffprobe')
+    if not ffmpeg or not probe:pytest.skip('FFmpeg required')
+    monkeypatch.setattr(app,'FFMPEG',ffmpeg);monkeypatch.setattr(app,'_encoder_checks',{ffmpeg:' A..X.. vorbis native'})
+    source=tmp_path/'source.wav';dest=tmp_path/'result.ogg'
+    subprocess.run([ffmpeg,'-v','error','-f','lavfi','-i','sine=duration=1',str(source)],check=True)
+    app.tag(source,dest,'Song','Artist')
+    assert app.valid_audio(dest)
+
+def test_missing_ffmpeg_does_not_quarantine_audio(tmp_path,monkeypatch):
+    monkeypatch.setattr(app,'MUSIC',tmp_path);monkeypatch.setattr(app,'FFMPEG',str(tmp_path/'missing-ffmpeg'))
+    song=tmp_path/'Song - Artist.webm';song.write_bytes(b'nonempty audio')
+    with pytest.raises(RuntimeError,match='Could not verify audio'):app.existing('Song','Artist')
+    assert song.exists() and not list(tmp_path.glob('*.incomplete-*'))
+
+def test_command_output_handles_invalid_utf8():
+    import sys
+    assert '\ufffd' in app.run([sys.executable,'-c',"import sys;sys.stdout.buffer.write(b'\\xff')"])
+
+def test_clearing_last_card_keeps_that_card(monkeypatch):
+    monkeypatch.setenv('QT_QPA_PLATFORM','offscreen')
+    from PySide6.QtWidgets import QApplication
+    from qt_app import Window
+    application=QApplication.instance() or QApplication([]);window=Window()
+    card=window.cards[-1];card.fields['title'].setText('Temporary');card.fields['title'].clear()
+    assert card in window.cards and len(window.cards)==3
+    window.close()

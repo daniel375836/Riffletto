@@ -235,6 +235,11 @@ class MusicShelf(Gtk.Application):
         if app.STATE['busy']:return
         for row,(entries,combo,_) in zip(app.STATE['rows'],self.editors):
             row.update({key:entry.get_text().strip() for key,entry in entries.items()})
+        empty=[i for i,r in enumerate(app.STATE['rows']) if not r['title'] and not r['artist']]
+        active=_[0] if _ else None
+        removable=[i for i in reversed(empty) if active not in self.editors[i][0].values()]
+        for i in sorted(removable[:max(0,len(empty)-3)],reverse=True):
+            self.list.remove(self.list.get_children()[i]);self.editors.pop(i);self.song_actions.pop(i);app.STATE['rows'].pop(i)
         missing=3-sum(not r['title'] and not r['artist'] for r in app.STATE['rows'])
         if missing>0:
             start=len(app.STATE['rows']);app.STATE['rows'].extend(app.blank_row() for _ in range(missing))
@@ -312,7 +317,7 @@ class MusicShelf(Gtk.Application):
         player=Player(entries['start'],entries['end']);box.add(player)
         box.add(Gtk.Label(label='Your selected range will be used when this song is downloaded.'))
         dialog.show_all()
-        if local:player.load(local)
+        if local and choice<0:player.load(local)
         else:player.load_youtube(row['candidates'][choice]['url'])
         dialog.run();row.update(start=entries['start'].get_text(),end=entries['end'].get_text());dialog.destroy()
     def select_first_results(self,*_):
