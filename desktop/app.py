@@ -95,13 +95,21 @@ def search(rows):
         STATE['message']='Choose the recordings you want. All songs start on Don’t Download.'
     finally:STATE['busy']=False
 
+FORMATS = {'webm':'WebM (default)', 'mp3':'MP3', 'm4a':'M4A (AAC)', 'opus':'Opus', 'ogg':'OGG (Vorbis)', 'flac':'FLAC', 'wav':'WAV'}
+FORMAT_CODECS = {
+ 'webm':['-c:a','copy'], 'mp3':['-c:a','libmp3lame','-q:a','0'],
+ 'm4a':['-c:a','aac','-b:a','256k'], 'opus':['-c:a','libopus','-b:a','160k'],
+ 'ogg':['-c:a','libvorbis','-q:a','6'], 'flac':['-c:a','flac'], 'wav':['-c:a','pcm_s16le']}
+
 def existing(title,artist,format='webm'):
-    if format not in ('webm','mp3'):raise ValueError('Choose WebM or MP3.')
+    if format not in FORMATS:raise ValueError('Choose a supported file type.')
     target=clean(title+' - '+artist)+'.'+format
     return next((p for p in MUSIC.glob('*.'+format) if p.name.casefold()==target.casefold()),None)
 
 def tag(source,dest,title,artist,album='',genre='',year=''):
-    codec=['-c:a','libmp3lame','-q:a','0'] if Path(dest).suffix.lower()=='.mp3' else ['-c:a','copy']
+    format=Path(dest).suffix.lower().lstrip('.')
+    if format not in FORMATS:raise ValueError('Choose a supported file type.')
+    codec=FORMAT_CODECS[format]
     args=[FFMPEG,'-nostdin','-v','error','-i',str(source),'-map','0:a:0','-vn',*codec,'-map_metadata','-1']
     for scope in ('',' :a:0'):
         flag='-metadata' if not scope else '-metadata:s:a:0'
@@ -120,7 +128,7 @@ def download(rows):
             progress.update(current_bytes=0,current_fraction=0,speed=0)
             try:
                 format=row.get('format','webm')
-                if format not in ('webm','mp3'):raise ValueError('Choose WebM or MP3.')
+                if format not in FORMATS:raise ValueError('Choose a supported file type.')
                 if existing(row['title'],row['artist'],format):row['status']='Already in library';log('Skipped existing file: '+row['title']);continue
                 row['status']='Downloading';STATE['message']='Downloading '+row['title']
                 with tempfile.TemporaryDirectory(prefix='music-download-',dir=MUSIC) as tmp:

@@ -259,10 +259,11 @@ class MusicShelf(Gtk.Application):
                 field.pack_start(entry,False,False,0);details.pack_start(field,key!='year',key!='year',0);entries[key]=entry
             format_field=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=5)
             format_field.pack_start(Gtk.Label(label='File type',xalign=0),False,False,0)
-            format_combo=SongCombo();format_combo.append_text('WebM (default)');format_combo.append_text('MP3')
-            format_combo.set_active(1 if row.get('format')=='mp3' else 0)
+            format_combo=SongCombo()
+            for label in app.FORMATS.values():format_combo.append_text(label)
+            format_combo.set_active(list(app.FORMATS).index(row.get('format','webm')) if row.get('format','webm') in app.FORMATS else 0)
             format_value=Gtk.Entry();format_value.set_text(row.get('format','webm'));entries['format']=format_value
-            format_combo.connect('changed',lambda combo,value=format_value:value.set_text('mp3' if combo.get_active()==1 else 'webm'))
+            format_combo.connect('changed',lambda combo,value=format_value:value.set_text(list(app.FORMATS)[combo.get_active()]))
             format_field.pack_start(format_combo,False,False,0);details.pack_start(format_field,False,False,0)
             # Keep trim values as models for the waveform editor, without visible time fields.
             for key in ('start','end'):

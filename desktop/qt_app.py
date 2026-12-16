@@ -126,8 +126,8 @@ class SongCard(QGroupBox):
         details=QWidget();details_form=QFormLayout(details)
         for key in ['album','genre','year']:
             entry=QLineEdit(row.get(key,''));details_form.addRow(key.title(),entry);self.fields[key]=entry
-        self.format=QComboBox();self.format.addItems(['WebM (default)','MP3']);self.format.setCurrentIndex(1 if row.get('format')=='mp3' else 0);details_form.addRow('File type',self.format)
-        self.format.currentIndexChanged.connect(lambda index:row.update(format='mp3' if index else 'webm'))
+        self.format=QComboBox();self.format.addItems(list(app.FORMATS.values()));self.format.setCurrentIndex(list(app.FORMATS).index(row.get('format','webm')) if row.get('format','webm') in app.FORMATS else 0);details_form.addRow('File type',self.format)
+        self.format.currentIndexChanged.connect(lambda index:row.update(format=list(app.FORMATS)[index]))
         box=QVBoxLayout(self.optional);box.addWidget(details);details.hide();self.optional.toggled.connect(details.setVisible);layout.addWidget(self.optional)
         self.choice=QComboBox();self.choice.addItem('Don’t Download')
         for candidate in row['candidates']:

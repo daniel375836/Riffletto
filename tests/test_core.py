@@ -89,3 +89,17 @@ def test_mp3_output_and_format_duplicates(tmp_path,monkeypatch):
     assert app.existing('Song','Artist')==source
     assert app.existing('Song','Artist','mp3')==output
     with pytest.raises(ValueError):app.existing('Song','Artist','exe')
+
+@pytest.mark.parametrize('extension,codec',[('webm','opus'),('mp3','mp3'),('m4a','aac'),('opus','opus'),('ogg','vorbis'),('flac','flac'),('wav','pcm_s16le')])
+def test_all_formats(tmp_path,monkeypatch,extension,codec):
+    import shutil,subprocess
+    ffmpeg=shutil.which('ffmpeg');probe=shutil.which('ffprobe')
+    if not ffmpeg or not probe:pytest.skip('FFmpeg required')
+    monkeypatch.setattr(app,'FFMPEG',ffmpeg)
+    source=tmp_path/'source.webm';out=tmp_path/('out.'+extension)
+    subprocess.run([ffmpeg,'-v','error','-f','lavfi','-i','sine=duration=0.5','-c:a','libopus',str(source)],check=True)
+    app.tag(source,out,'Song','Artist','Album','Rock','2026')
+    data=json.loads(subprocess.check_output([probe,'-v','error','-show_streams','-show_format','-of','json',str(out)]))
+    assert data['streams'][0]['codec_name']==codec
+    tags={k.lower():v for section in [data['format'],*data['streams']] for k,v in section.get('tags',{}).items()}
+    assert tags['title']=='Song' and tags['artist']=='Artist'
