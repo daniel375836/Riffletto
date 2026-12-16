@@ -189,7 +189,8 @@ class Window(QMainWindow):
         self.ensure_blank_cards()
     def search(self):
         try:
-            if self.text.toPlainText().strip():
+            search_input=(self.text.toPlainText().strip(),self.order.currentIndex())
+            if search_input[0] and search_input!=getattr(self,'last_search_input',None):
                 rows=app.parse(self.text.toPlainText(),'title' if self.order.currentIndex()==0 else 'artist')
                 # Preserve user choices when searching the same pasted list again.
                 from collections import defaultdict,deque
@@ -212,6 +213,7 @@ class Window(QMainWindow):
                     rows.append(card.row)
                 rows=app.manual_rows(rows)
         except ValueError as e:self.error(str(e));return
+        self.last_search_input=search_input
         self.task(lambda:(app.search(rows),rows)[1],lambda rows:self.render(rows) if rows is not None else None)
     def ensure_blank_cards(self,*_):
         empty=[c for c in self.cards if not c.fields['title'].text().strip() and not c.fields['artist'].text().strip()]

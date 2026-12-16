@@ -183,3 +183,22 @@ def test_clearing_last_card_keeps_that_card(monkeypatch):
     card=window.cards[-1];card.fields['title'].setText('Temporary');card.fields['title'].clear()
     assert card in window.cards and len(window.cards)==3
     window.close()
+
+def test_failed_search_discards_stale_candidates(monkeypatch):
+    row=app.blank_row();row.update(title='Song',artist='Artist',candidates=[{'url':'old'}],choice=0)
+    def fail(*args):raise RuntimeError('Offline')
+    monkeypatch.setattr(app,'yt',fail);app.search([row])
+    assert row['candidates']==[] and row['choice'] is None and row['error']=='Offline'
+    monkeypatch.setattr(app,'yt',lambda *args:'{"entries": []}');app.search([row])
+    assert row['error']=='' and row['status']=='No matches'
+
+def test_repeated_search_uses_edited_card_title(monkeypatch):
+    monkeypatch.setenv('QT_QPA_PLATFORM','offscreen')
+    from PySide6.QtWidgets import QApplication
+    from qt_app import Window
+    application=QApplication.instance() or QApplication([]);window=Window()
+    captured=[];monkeypatch.setattr(app,'search',lambda rows:captured.extend(rows));window.task=lambda fn,done:done(fn())
+    window.text.setPlainText('Original - Artist');window.search();captured.clear()
+    window.cards[0].fields['title'].setText('Corrected');window.search()
+    assert [r['title'] for r in captured]==['Corrected']
+    window.close()

@@ -84,7 +84,7 @@ def parse(text,order):
 def search(rows):
     try:
         for row in rows:
-            STATE['message']='Finding '+row['title'];row['status']='Searching'
+            STATE['message']='Finding '+row['title'];row.update(status='Searching',error='',candidates=[],choice=None)
             try:
                 data=json.loads(yt(['--flat-playlist','--dump-single-json','ytsearch3:'+row['title']+' '+row['artist']+' official audio']))
                 row['candidates']=[{'id':e['id'],'title':e.get('title',''),'channel':e.get('channel') or e.get('uploader',''),'duration':e.get('duration'),'verified':bool(e.get('channel_is_verified')),'url':'https://www.youtube.com/watch?v='+e['id']} for e in data.get('entries',[]) if e and re.fullmatch(r'[\w-]{11}',e.get('id',''))]
@@ -160,6 +160,7 @@ def download(rows):
         for row in rows:
             if row['choice'] is None:continue
             progress.update(current_bytes=0,current_fraction=0,speed=0)
+            row['error']=''
             try:
                 format=row.get('format','webm')
                 if format not in FORMATS:raise ValueError('Choose a supported file type.')

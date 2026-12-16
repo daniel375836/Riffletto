@@ -231,12 +231,12 @@ class MusicShelf(Gtk.Application):
             row.update({key:entry.get_text().strip() for key,entry in entries.items()})
             row['choice']=combo.get_active()-1 if combo.get_active()>0 else None
         app.STATE['rows'].append(app.blank_row());self.render()
-    def ensure_blank_cards(self,*_):
+    def ensure_blank_cards(self,*args):
         if app.STATE['busy']:return
         for row,(entries,combo,_) in zip(app.STATE['rows'],self.editors):
             row.update({key:entry.get_text().strip() for key,entry in entries.items()})
         empty=[i for i,r in enumerate(app.STATE['rows']) if not r['title'] and not r['artist']]
-        active=_[0] if _ else None
+        active=args[0] if args else None
         removable=[i for i in reversed(empty) if active not in self.editors[i][0].values()]
         for i in sorted(removable[:max(0,len(empty)-3)],reverse=True):
             self.list.remove(self.list.get_children()[i]);self.editors.pop(i);self.song_actions.pop(i);app.STATE['rows'].pop(i)
