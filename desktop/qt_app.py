@@ -2,11 +2,11 @@
 import array, json, subprocess, sys, threading
 from pathlib import Path
 from PySide6.QtCore import Qt, QTimer, QUrl, Signal, QObject, QRunnable, QThreadPool
-from PySide6.QtGui import QColor, QPainter, QPen, QDesktopServices, QIcon
+from PySide6.QtGui import QColor, QPainter, QPen, QDesktopServices, QIcon, QPixmap
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QPlainTextEdit, QComboBox, QLineEdit, QScrollArea, QSplitter,
     QProgressBar, QFileDialog, QMessageBox, QDialog, QDialogButtonBox, QFormLayout, QDoubleSpinBox,
-    QGroupBox, QInputDialog)
+    QGroupBox, QInputDialog, QCheckBox)
 from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput
 import app
 import runtime_config as config
@@ -119,6 +119,10 @@ class TrimDialog(QDialog):
 class SongCard(QGroupBox):
     def __init__(self,row,window):
         super().__init__();self.row=row;self.window=window;layout=QVBoxLayout(self)
+        from artwork import current
+        self.art=QLabel();cover=current(row)
+        if cover:self.art.setPixmap(QPixmap(str(cover)).scaled(80,80,Qt.KeepAspectRatio,Qt.SmoothTransformation))
+        layout.addWidget(self.art)
         form=QFormLayout();layout.addLayout(form);self.fields={}
         for key,label in [('title','Song title'),('artist','Artist')]:
             entry=QLineEdit(row.get(key,''));form.addRow(label,entry);self.fields[key]=entry
@@ -128,6 +132,8 @@ class SongCard(QGroupBox):
             entry=QLineEdit(row.get(key,''));details_form.addRow(key.title(),entry);self.fields[key]=entry
         self.format=QComboBox();self.format.addItems(list(app.FORMATS.values()));self.format.setCurrentIndex(list(app.FORMATS).index(row.get('format','webm')) if row.get('format','webm') in app.FORMATS else 0);details_form.addRow('File type',self.format)
         self.format.currentIndexChanged.connect(lambda index:row.update(format=list(app.FORMATS)[index]))
+        self.cover=QCheckBox('Cover art');self.cover.setChecked(row.get('cover_enabled',True));self.cover.setToolTip(row.get('cover_status','Match album artwork when finding recordings.'));details_form.addRow(self.cover)
+        self.cover.toggled.connect(lambda enabled:(row.update(cover_enabled=enabled),self.art.setVisible(enabled)))
         box=QVBoxLayout(self.optional);box.addWidget(details);details.hide();self.optional.toggled.connect(details.setVisible);layout.addWidget(self.optional)
         self.choice=QComboBox();self.choice.addItem('Don’t Download')
         for candidate in row['candidates']:
@@ -137,6 +143,7 @@ class SongCard(QGroupBox):
         actions=QHBoxLayout();actions.addWidget(button('Listen / trim',lambda:window.preview(self)));actions.addWidget(button('Download song',lambda:window.download([self])));layout.addLayout(actions)
         self.status=QLabel(row.get('status',''));self.status.setWordWrap(True);layout.addWidget(self.status)
         for key in ('title','artist'):self.fields[key].textChanged.connect(window.ensure_blank_cards)
+        for key in ('title','artist','album'):self.fields[key].textChanged.connect(self.art.clear)
     def sync(self):
         for key,entry in self.fields.items():self.row[key]=entry.text().strip()
         if not self.row['title'] or not self.row['artist']:raise ValueError('Song title and artist are required.')
@@ -158,7 +165,7 @@ class Window(QMainWindow):
         line.addWidget(button('Import Spotify playlist',self.spotify));left.addLayout(line)
         self.text=QPlainTextEdit();self.text.setPlaceholderText('One song per line, for example:\n505 - Arctic Monkeys');self.text.setMaximumHeight(190);left.addWidget(self.text)
         actions=QHBoxLayout()
-        for label,action in [('Find Recordings All',self.search),('Download all',lambda:self.download(self.cards)),('Select First Matches All',self.first)]:actions.addWidget(button(label,action))
+        for label,action in [('Find Recordings All',self.search),('Download all',lambda:self.download(self.cards)),('Select First Matches All',self.first),('Remove cover art for all',self.remove_all_art)]:actions.addWidget(button(label,action))
         left.addLayout(actions)
         tools=QHBoxLayout()
         for label,action in [('Trim a saved song',self.trim_saved),('Music folder',self.open_folder),('Save location…',self.folder)]:tools.addWidget(button(label,action))
@@ -204,6 +211,8 @@ class Window(QMainWindow):
         for _ in range(max(0,missing)):self.add_song()
     def add_song(self):
         card=SongCard(app.blank_row(),self);self.cards.append(card);self.songs.addWidget(card)
+    def remove_all_art(self):
+        for card in self.cards:card.cover.setChecked(False);card.art.clear()
     def first(self):
         for card in self.cards:
             if card.choice.count()>1:card.choice.setCurrentIndex(1)

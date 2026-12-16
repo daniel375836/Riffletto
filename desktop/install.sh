@@ -16,7 +16,7 @@ if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
 fi
 mkdir -p "$TARGET/assets"
 if [ "$SOURCE" != "$TARGET" ]; then
- for file in app.py desktop.py player.py trim_timeline.py audio_cache.py runtime_config.py spotify_import.py launch.sh install.sh requirements.txt INSTALL.md; do cp "$SOURCE/$file" "$TARGET/$file"; done
+ for file in app.py desktop.py player.py trim_timeline.py audio_cache.py artwork.py runtime_config.py spotify_import.py launch.sh install.sh requirements.txt INSTALL.md; do cp "$SOURCE/$file" "$TARGET/$file"; done
  cp "$SOURCE"/assets/riffletto* "$TARGET/assets/"
 fi
 python3 -m venv --system-site-packages --without-pip "$TARGET/.venv"
