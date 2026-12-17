@@ -39,22 +39,24 @@ Spotify import reads playlist names and artists, not Spotify audio. Downloads co
 
 Open [GitHub Actions](https://github.com/daniel375836/Riffletto/actions), select the latest successful **Platform checks** run, and download the artifact for your operating system. Extract the entire archive before opening it. GitHub sign-in is required to download artifacts.
 
-These are **unsigned development previews**. FFmpeg (including ffprobe) and Deno must be installed separately. Automated tests and builds pass on Windows, macOS and Linux; physical-device playback still needs manual testing. There is no iOS release.
+These are **unsigned development previews**. FFmpeg (including ffprobe) and Deno must be installed separately. Automated checks build Linux and Windows previews. Playback on real devices still needs manual testing. There is no macOS or iOS release.
 
 ## Platforms
 
 - Linux: original GTK interface in `desktop/desktop.py`, plus new Qt interface.
-- Windows / macOS: new Qt interface in `desktop/main.py`. Requires Python 3.12+, FFmpeg (including ffprobe) and Deno on PATH.
+- Windows: Qt interface in `desktop/main.py`. Requires Python 3.12+, FFmpeg (including ffprobe) and Deno on PATH.
 
 ## Desktop setup
 
-Create a virtual environment, install `desktop/requirements-desktop.txt`, and run `python desktop/main.py` using that environment. Install FFmpeg and Deno separately from their official distributions. On macOS with Homebrew: `brew install python ffmpeg deno`. On Windows use official Python, FFmpeg and Deno distributions and add their executables to PATH. Downloaded music defaults to your Music/Riffletto folder; choose another folder in the app.
+For the Qt interface, create a Python 3.12+ virtual environment, install `desktop/requirements-desktop.txt`, and run `python desktop/main.py` with that environment. Install FFmpeg (including ffprobe) and Deno separately. On Windows, add their executables to PATH.
 
-The Linux GTK setup is documented in `desktop/INSTALL.md`. The existing Linux installation is not modified by this project.
+For the Linux GTK interface, install Python 3, GTK 3, PyGObject, GStreamer audio plugins, FFmpeg, and Deno. On Ubuntu, Mint or Debian, install `python3-gi python3-gi-cairo python3-venv python3-pip gir1.2-gtk-3.0 gir1.2-gstreamer-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav ffmpeg` with your package manager. Then run `desktop/install.sh`. The installer adds Riffletto to the applications menu.
+
+Downloaded music defaults to your Music/Riffletto folder; choose another folder in the app.
 
 ## Testing and builds
 
-`python -m pytest tests -q` runs the local checks. GitHub Actions checks Linux, Windows and macOS desktop code. Native playback on physical devices still need manual device testing. Passing these checks is not a claim of complete platform validation.
+`python -m pytest tests -q` runs the local checks. GitHub Actions checks Linux and Windows desktop code. Native playback on physical devices still need manual device testing. Passing these checks is not a claim of complete platform validation.
 
 Only download recordings you are authorized to download. Spotify import reads public playlist metadata, not Spotify audio. The source excludes personal songs, account information, logs, settings and dependencies. Installed sizes vary by platform; the earlier Linux size is not an estimate for Qt packages.
 

@@ -4,7 +4,7 @@ set -eu
 SOURCE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 TARGET="${XDG_DATA_HOME:-$HOME/.local/share}/riffletto/app"
 if [ "$(uname -s)" != Linux ]; then
- echo 'This installer supports Linux. Windows and macOS packages are not available yet.'; exit 1
+ echo 'This installer supports Linux only.'; exit 1
 fi
 if ! python3 -c 'import gi; gi.require_version("Gtk","3.0"); gi.require_version("Gst","1.0"); from gi.repository import Gtk,Gst; import cairo; import venv; import pip' 2>/dev/null; then
  echo 'Install the desktop dependencies first. On Ubuntu, Debian or Mint:'
@@ -16,7 +16,7 @@ if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
 fi
 mkdir -p "$TARGET/assets"
 if [ "$SOURCE" != "$TARGET" ]; then
- for file in app.py desktop.py player.py trim_timeline.py audio_cache.py runtime_config.py spotify_import.py launch.sh install.sh requirements.txt INSTALL.md; do cp "$SOURCE/$file" "$TARGET/$file"; done
+ for file in app.py desktop.py player.py trim_timeline.py audio_cache.py runtime_config.py spotify_import.py launch.sh install.sh requirements.txt; do cp "$SOURCE/$file" "$TARGET/$file"; done
  cp "$SOURCE"/assets/riffletto* "$TARGET/assets/"
 fi
 python3 -m venv --system-site-packages --without-pip "$TARGET/.venv"
