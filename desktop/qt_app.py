@@ -251,22 +251,39 @@ class Window(QMainWindow):
     def add_song(self):
         card=SongCard(app.blank_row(),self);self.cards.append(card);card.setTitle(f'SONG {len(self.cards):02d}');self.songs.addWidget(card)
     def scan_artwork(self):
-        selected=[card for card in self.cards if card.choice.currentIndex()>0 and card.artwork_toggle.isChecked()]
-        if not selected:self.error('Choose at least one recording to scan artwork.');return
-        self.artwork_progress.setRange(0,len(selected));self.artwork_progress.setValue(0);self.artwork_done=0;self.artwork_total=len(selected)
+        if self.pending or app.STATE['busy']:
+            return
+        selected = [card.row['candidates'][card.choice.currentIndex()-1]
+                    for card in self.cards if card.choice.currentIndex()>0]
+        if not selected:
+            self.error('Choose at least one recording to scan artwork.')
+            return
+        self.artwork_progress.setRange(0, len(selected))
+        self.artwork_progress.setValue(0)
+        self.artwork_done = self.artwork_missing = 0
+        self.artwork_total = len(selected)
+        self.artwork_status.setText('Scanning selected recordings…')
+
         def work():
-            results=[]
-            for card in selected:
-                candidate=card.row['candidates'][card.choice.currentIndex()-1]
-                try:results.append((card,fetch_cover(candidate),None))
-                except Exception as error:results.append((card,None,str(error)))
-                self.artwork_done=len(results)
-            return results
-        def done(results):
-            for index,(card,path,error) in enumerate(results,1):
-                card.refresh_cover();self.artwork_progress.setValue(index)
-                self.artwork_status.setText(f'{index}/{len(results)} scanned' + (f' · {error}' if error else ''))
-        self.artwork_status.setText('Scanning selected recordings…');self.task(work,done)
+            results = {}
+            for candidate in selected:
+                key = candidate['id']
+                if key not in results:
+                    try:
+                        fetch_cover(candidate)
+                        results[key] = True
+                    except Exception as error:
+                        results[key] = False
+                        app.log('Artwork unavailable: '+str(error))
+                self.artwork_missing += not results[key]
+                self.artwork_done += 1
+
+        def done(_):
+            for card in self.cards:
+                card.refresh_cover()
+
+        self.task(work, done)
+
     def first(self):
         for card in self.cards:
             if card.choice.count()>1:card.choice.setCurrentIndex(1)
@@ -314,7 +331,7 @@ class Window(QMainWindow):
         for sequence,text in list(app.LOG):
             if sequence>self.log_cursor:self.log.appendPlainText(text);self.log_cursor=sequence
         if getattr(self,'artwork_total',0):
-            self.artwork_progress.setValue(self.artwork_done);self.artwork_status.setText(f'{self.artwork_done}/{self.artwork_total} scanned')
+            self.artwork_progress.setValue(self.artwork_done);self.artwork_status.setText(f'{self.artwork_done}/{self.artwork_total} scanned · {self.artwork_missing} unavailable')
         cover_change=(getattr(self,'artwork_done',0),app.STATE['progress']['processed'])
         if cover_change!=getattr(self,'_last_cover_change',None):
             self._last_cover_change=cover_change

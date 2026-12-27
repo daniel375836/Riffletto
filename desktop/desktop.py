@@ -33,6 +33,7 @@ class MusicShelf(Gtk.Application):
         self.window=None
         self.editors=[]
         self.art_images={}
+        self.artwork_scanning=False
         self.searching=False
         self.format_timer=None
         self.last_log=0
@@ -134,6 +135,10 @@ class MusicShelf(Gtk.Application):
         folder=Gtk.Button(label='Music folder');folder.connect('clicked',self.open_music_folder);folder.get_style_context().add_class('quiet')
         self.download_button=Gtk.Button(label='Download all');self.download_button.connect('clicked',self.download);self.download_button.set_sensitive(False);buttons.pack_start(self.download_button,False,False,0)
         self.choose_first=Gtk.Button(label='Select First Matches All');self.choose_first.set_tooltip_text('Select the first search result for every song. This does not verify the recording or start a download.');self.choose_first.set_sensitive(False);self.choose_first.connect('clicked',self.select_first_results);buttons.pack_start(self.choose_first,False,False,0)
+        self.scan_button=Gtk.Button(label='Scan artwork')
+        self.scan_button.connect('clicked',self.scan_artwork)
+        self.scan_button.set_sensitive(False)
+        composer.pack_start(self.scan_button,False,False,0)
         edit=Gtk.Button(label='Trim a saved song');edit.connect('clicked',self.edit_saved);tools_row=Gtk.Box(spacing=8);left.pack_start(tools_row,False,False,0);edit.get_style_context().add_class('quiet');tools_row.pack_start(edit,False,False,0);tools_row.pack_start(folder,False,False,0)
         self.status=Gtk.Label(label='Ready',xalign=0);self.status.set_line_wrap(True);self.status.get_style_context().add_class('status');left.pack_start(self.status,False,False,0)
         self.list=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=4)
@@ -248,6 +253,8 @@ class MusicShelf(Gtk.Application):
         for i in sorted(removable[:max(0,len(empty)-3)],reverse=True):
             self.list.remove(self.list.get_children()[i]);self.editors.pop(i);self.song_actions.pop(i);self.art_images.pop(id(app.STATE['rows'][i]),None);app.STATE['rows'].pop(i)
         missing=3-sum(not r['title'] and not r['artist'] for r in app.STATE['rows'])
+        for index, box in enumerate(self.list.get_children(), 1):
+            box.get_children()[0].set_text(f'SONG {index:02d} · Recording details')
         if missing>0:
             start=len(app.STATE['rows']);app.STATE['rows'].extend(app.blank_row() for _ in range(missing))
             self.render(start)
@@ -313,20 +320,43 @@ class MusicShelf(Gtk.Application):
             image.set_from_pixbuf(pix)
         except Exception:image.clear()
     def scan_artwork(self,*_):
-        if app.STATE['busy']:return
-        selected=[]
-        for row,(_,combo,_) in zip(app.STATE['rows'],self.editors):
-            choice=combo.get_active()-1
-            if choice>=0 and row.get('artwork',True):selected.append((row,choice))
-        if not selected:self.error('Choose at least one recording to scan artwork.');return
-        self.artwork_done=0;self.artwork_total=len(selected);self.artwork_progress.set_fraction(0);self.artwork_progress.set_text(f'0/{len(selected)} scanned')
+        if app.STATE['busy'] or self.artwork_scanning:
+            return
+        selected = []
+        for row, (_, combo, _) in zip(app.STATE['rows'], self.editors):
+            choice = combo.get_active() - 1
+            if choice >= 0:
+                selected.append((row, combo, row['candidates'][choice]))
+        if not selected:
+            self.error('Choose at least one recording to scan artwork.')
+            return
+        self.artwork_scanning = True
+        self.artwork_done = self.artwork_missing = 0
+        self.artwork_total = len(selected)
+        self.scan_button.set_sensitive(False)
         def worker():
-            for row,choice in selected:
-                try:fetch_cover(row['candidates'][choice])
-                except Exception as error:app.log('Artwork unavailable: '+str(error))
-                self.artwork_done+=1
-                GLib.idle_add(self.refresh_artwork,row,choice)
-        threading.Thread(target=worker,daemon=True).start()
+            results = {}
+            for row, combo, candidate in selected:
+                key = candidate['id']
+                if key not in results:
+                    try:
+                        fetch_cover(candidate)
+                        results[key] = True
+                    except Exception as error:
+                        results[key] = False
+                        app.log('Artwork unavailable: '+str(error))
+                GLib.idle_add(self.finish_artwork_item, row, combo, results[key])
+        threading.Thread(target=worker, daemon=True).start()
+
+    def finish_artwork_item(self, row, combo, available):
+        self.artwork_done += 1
+        self.artwork_missing += not available
+        if id(row) in self.art_images:
+            self.refresh_artwork(row, combo.get_active()-1)
+        if self.artwork_done == self.artwork_total:
+            self.artwork_scanning = False
+        return False
+
     def preview_song(self,row,combo,entries):
         if app.STATE['busy']:return
         local=find_local(entries['title'].get_text(),entries['artist'].get_text(),row.get('file'))
@@ -427,7 +457,7 @@ class MusicShelf(Gtk.Application):
         self.search_progress.set_text(f'{found}/{count} checked' if count else 'Ready')
         if self.artwork_total:
             self.artwork_progress.set_fraction(self.artwork_done/self.artwork_total)
-            self.artwork_progress.set_text(f'{self.artwork_done}/{self.artwork_total} scanned')
+            self.artwork_progress.set_text(f'{self.artwork_done}/{self.artwork_total} scanned · {self.artwork_missing} unavailable')
         progress=app.STATE['progress'];total=progress['total']
         if progress['processed']!=getattr(self,'_last_artwork_download',None):
             self._last_artwork_download=progress['processed']
@@ -455,6 +485,7 @@ class MusicShelf(Gtk.Application):
         busy=app.STATE['busy'];self.folder_button.set_sensitive(not busy);self.find.set_sensitive(not busy);self.download_button.set_sensitive(not busy and any(r['candidates'] for r in app.STATE['rows']))
         for preview,download_one,combo in getattr(self,'song_actions',[]):
             preview.set_sensitive(not busy);download_one.set_sensitive(not busy and combo.get_active()>0)
+        self.scan_button.set_sensitive(not busy and not self.artwork_scanning and any(combo.get_active()>0 for _,_,combo in self.song_actions))
         self.status.set_text(app.STATE['message'])
         self.choose_first.set_sensitive(not busy and any(r['candidates'] for r in app.STATE['rows']))
         self.input.set_editable(not busy);self.order.set_sensitive(not busy);self.import_button.set_sensitive(not busy)
