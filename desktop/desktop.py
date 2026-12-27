@@ -429,6 +429,10 @@ class MusicShelf(Gtk.Application):
             self.artwork_progress.set_fraction(self.artwork_done/self.artwork_total)
             self.artwork_progress.set_text(f'{self.artwork_done}/{self.artwork_total} scanned')
         progress=app.STATE['progress'];total=progress['total']
+        if progress['processed']!=getattr(self,'_last_artwork_download',None):
+            self._last_artwork_download=progress['processed']
+            for row,(_,combo,_) in zip(app.STATE['rows'],self.editors):
+                if combo.get_active()>0:self.refresh_artwork(row,combo.get_active()-1)
         fraction=min(1,(progress['processed']+progress.get('current_fraction',0)*.9)/total) if total else 0
         self.progress.set_fraction(fraction)
         self.progress.set_text(f"{progress['done']}/{total} songs downloaded · {fraction*100:.0f}%")

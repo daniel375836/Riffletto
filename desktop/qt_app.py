@@ -311,8 +311,11 @@ class Window(QMainWindow):
             if sequence>self.log_cursor:self.log.appendPlainText(text);self.log_cursor=sequence
         if getattr(self,'artwork_total',0):
             self.artwork_progress.setValue(self.artwork_done);self.artwork_status.setText(f'{self.artwork_done}/{self.artwork_total} scanned')
+        cover_change=(getattr(self,'artwork_done',0),app.STATE['progress']['processed'])
+        if cover_change!=getattr(self,'_last_cover_change',None):
+            self._last_cover_change=cover_change
             for card in self.cards:
-                if card.choice.currentIndex()>0 and chosen_cover(dict(card.row,choice=card.choice.currentIndex()-1)):card.refresh_cover()
+                if card.choice.currentIndex()>0:card.refresh_cover()
         search=app.STATE.get('search_progress',{});found=search.get('done',0);count=search.get('total',0)
         self.search_progress.setValue(int(found*100/count) if count else 0);self.search_stats.setText(f'{found}/{count} checked' if count else 'Ready')
         self.status.setText(app.STATE['message']);p=app.STATE['progress'];total=p['total'];processed=p['processed']

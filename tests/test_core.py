@@ -212,11 +212,11 @@ def test_artwork_cache_rejects_invalid_file(tmp_path,monkeypatch):
     assert not artwork.valid_jpeg(path)
     with pytest.raises(ValueError):artwork.cover_path({'id':'../../unsafe'})
 
-def test_artwork_embedding_does_not_block_audio(tmp_path,monkeypatch):
+def test_artwork_embedded_in_mp3(tmp_path,monkeypatch):
     import artwork,shutil,subprocess
     ffmpeg=shutil.which('ffmpeg');probe=shutil.which('ffprobe')
     if not ffmpeg or not probe:pytest.skip('FFmpeg required')
-    monkeypatch.setattr(app,'FFMPEG',ffmpeg);monkeypatch.setattr(app,'MUSIC',tmp_path)
+    monkeypatch.setattr(app,'FFMPEG',ffmpeg);monkeypatch.setattr(app,'MUSIC',tmp_path);monkeypatch.setattr(app.config,'DATA',tmp_path)
     cover=tmp_path/'cover.jpg'
     subprocess.run([ffmpeg,'-v','error','-f','lavfi','-i','color=c=blue:s=120x120:d=1','-frames:v','1',str(cover)],check=True)
     monkeypatch.setattr(artwork,'fetch_cover',lambda candidate:cover)
