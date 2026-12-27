@@ -123,7 +123,7 @@ class SongCard(QGroupBox):
         self.setTitle('SONG');form=QFormLayout();layout.addLayout(form);self.fields={}
         for key,label in [('title','Song title'),('artist','Artist')]:
             entry=QLineEdit(row.get(key,''));form.addRow(label,entry);self.fields[key]=entry
-        self.optional=QGroupBox('Optional details · Album, Genre, Year, File type');self.optional.setCheckable(True);self.optional.setChecked(False)
+        self.optional=QGroupBox('Optional details · Album, Genre, Year, File type, Artwork');self.optional.setCheckable(True);self.optional.setChecked(False)
         details=QWidget();details_form=QFormLayout(details)
         for key in ['album','genre','year']:
             entry=QLineEdit(row.get(key,''));details_form.addRow(key.title(),entry);self.fields[key]=entry
@@ -165,16 +165,20 @@ class Window(QMainWindow):
         super().__init__();self.setWindowTitle('Riffletto');self.resize(1200,800);self.cards=[];self.log_cursor=0;self.pending=False
         self.setWindowIcon(QIcon(str(config.ROOT/'assets/riffletto.svg')))
         root=QWidget();self.setCentralWidget(root);outer=QVBoxLayout(root)
-        header=QHBoxLayout();heading=QLabel('♫  Riffletto');heading.setStyleSheet('font-size:28px;font-weight:700');header.addWidget(heading);header.addStretch()
+        header=QHBoxLayout();self.heading=QLabel('♫  Riffletto');header.addWidget(self.heading);header.addStretch()
         self.theme_button=button('☀',self.toggle_theme);header.addWidget(self.theme_button);outer.addLayout(header)
         split=QSplitter();outer.addWidget(split)
         scroll=QScrollArea();scroll.setWidgetResizable(True);split.addWidget(scroll)
         self.left=QWidget();scroll.setWidget(self.left);left=QVBoxLayout(self.left)
         line=QHBoxLayout();self.order=QComboBox();self.order.addItems(['Song - Artist','Artist - Song']);line.addWidget(self.order)
         line.addWidget(button('Import Spotify playlist',self.spotify));left.addLayout(line)
+        left.addWidget(QLabel('Paste song list · optional'))
         self.text=QPlainTextEdit();self.text.setPlaceholderText('One song per line, for example:\n505 - Arctic Monkeys');self.text.setMaximumHeight(190);left.addWidget(self.text)
         actions=QHBoxLayout()
-        for label,action in [('Find Recordings All',self.search),('Download all',lambda:self.download(self.cards)),('Select First Matches All',self.first)]:actions.addWidget(button(label,action))
+        for label,action in [('Find Recordings All',self.search),('Download all',lambda:self.download(self.cards)),('Select First Matches All',self.first)]:
+            control=button(label,action)
+            if label=='Find Recordings All':control.setObjectName('primaryAction')
+            actions.addWidget(control)
         left.addLayout(actions)
         left.addWidget(button('Scan artwork for selected recordings',self.scan_artwork))
         tools=QHBoxLayout()
@@ -325,9 +329,10 @@ class Window(QMainWindow):
         for card in self.cards:card.status.setText(card.row.get('status','')+(' · '+card.row['error'] if card.row.get('error') else ''))
     def toggle_theme(self):self.theme='light' if self.theme=='dark' else 'dark';config.save_setting('theme',self.theme);self.apply_theme()
     def apply_theme(self):
-        dark=self.theme=='dark';bg,card,fg,edge=('#080b10','#151b25','#f4f5f1','#3e5661') if dark else ('#edf1f6','#ffffff','#172638','#64758b')
+        dark=self.theme=='dark';self.heading.setStyleSheet('font-size:28px;font-weight:700;color:'+('#f3b86c' if dark else '#8f4f13'))
+        bg,card,fg,edge=('#080b10','#151b25','#f4f5f1','#3e5661') if dark else ('#edf1f6','#ffffff','#172638','#64758b')
         self.theme_button.setText('☀' if dark else '☾');self.theme_button.setToolTip('Switch to light mode' if dark else 'Switch to dark mode')
-        self.setStyleSheet(f'''QWidget {{background:{bg};color:{fg};font-size:13px;}} QGroupBox,QPlainTextEdit,QLineEdit,QComboBox,QDoubleSpinBox {{background:{card};border:1px solid {edge};border-radius:8px;padding:8px;}} QGroupBox {{margin-top:10px;}} QPushButton {{background:{card};border:1px solid {edge};border-radius:10px;padding:10px;}} QPushButton:hover {{border-color:#e2a355;}} QPushButton:disabled {{color:#8290a0;}} QProgressBar {{border:1px solid {edge};border-radius:8px;text-align:center;min-height:28px;}} QProgressBar::chunk {{background:#e2a355;border-radius:8px;}} QScrollArea {{border:0;}} QLabel#coverPreview {{background:{card};border:1px solid {edge};border-radius:10px;color:#9ab4bd;}}''')
+        self.setStyleSheet(f'''QWidget {{background:{bg};color:{fg};font-size:13px;}} QGroupBox,QPlainTextEdit,QLineEdit,QComboBox,QDoubleSpinBox {{background:{card};border:1px solid {edge};border-radius:8px;padding:8px;}} QGroupBox {{margin-top:10px;}} QPushButton {{background:{card};border:1px solid {edge};border-radius:10px;padding:10px;}} QPushButton:hover {{border-color:#e2a355;}} QPushButton#primaryAction {{background:#f3b86c;color:#11151b;border:0;font-weight:700;}} QPushButton#primaryAction:hover {{background:#ffd398;}} QPushButton:disabled {{color:#8290a0;}} QProgressBar {{border:1px solid {edge};border-radius:8px;text-align:center;min-height:28px;}} QProgressBar::chunk {{background:#e2a355;border-radius:8px;}} QScrollArea {{border:0;}} QLabel#coverPreview {{background:{card};border:1px solid {edge};border-radius:10px;color:#9ab4bd;}}''')
         if not dark:
             self.setStyleSheet(self.styleSheet()+"""
 QPushButton,QComboBox {background:#dce6f2;color:#172638;border:1px solid #64758b;}
@@ -335,7 +340,7 @@ QPushButton:hover {background:#c4d7ed;border:1px solid #304e73;}
 QPushButton:pressed {background:#adc8e7;}
 QPushButton:disabled {background:#e5e9ef;color:#576577;border-color:#9aa6b5;}
 QLineEdit:focus,QPlainTextEdit:focus {border:2px solid #16785f;}
-QGroupBox::title {color:#172638;}
+QGroupBox::title {color:#172638;} QPushButton#primaryAction {background:#9c5a18;color:white;} QPushButton#primaryAction:hover {background:#7f4710;}
 QComboBox QAbstractItemView {background:white;color:#172638;selection-background-color:#c4d7ed;selection-color:#172638;}
 """)
     def closeEvent(self,event):

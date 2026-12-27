@@ -263,7 +263,7 @@ class MusicShelf(Gtk.Application):
             for key in ('title','artist'):
                 field=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=4);field.pack_start(Gtk.Label(label={'title':'Song title','artist':'Artist','album':'Album (optional)'}[key],xalign=0),False,False,0)
                 entry=Gtk.Entry();entry.set_width_chars(12);entry.set_text(row[key]);entry.set_hexpand(True);field.pack_start(entry,False,False,0);fields.pack_start(field,True,True,0);entries[key]=entry
-            optional=Gtk.Expander(label='Optional details · Album, Genre, Year, File type');optional.set_expanded(False);box.pack_start(optional,False,False,0)
+            optional=Gtk.Expander(label='Optional details · Album, Genre, Year, File type, Artwork');optional.set_expanded(False);box.pack_start(optional,False,False,0)
             details=Gtk.Box(spacing=10,margin_top=10,margin_bottom=8);optional.add(details)
             for key,label,placeholder in [('album','Album','Album name'),('genre','Genre','e.g. Rock, Pop, Country'),('year','Year','e.g. 2024')]:
                 field=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=5);field.pack_start(Gtk.Label(label=label,xalign=0),False,False,0)
