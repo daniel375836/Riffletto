@@ -30,11 +30,20 @@ def fetch_cover(candidate):
         os.utime(target, None)
         return target
     CACHE.mkdir(parents=True, exist_ok=True)
-    request = urllib.request.Request('https://i.ytimg.com/vi/' + candidate['id'] + '/hqdefault.jpg', headers={'User-Agent': 'Riffletto/1.0'})
-    with urllib.request.urlopen(request, timeout=12) as response:
-        data = response.read(2_000_001)
-    if not 100 < len(data) < 2_000_000 or not data.startswith(b'\xff\xd8\xff') or not data.endswith(b'\xff\xd9'):
-        raise ValueError('Recording artwork was unavailable or invalid.')
+    base = 'https://i.ytimg.com/vi/' + candidate['id'] + '/'
+    for name in ('hqdefault.jpg', 'mqdefault.jpg', 'default.jpg'):
+        request = urllib.request.Request(base + name, headers={'User-Agent': 'Riffletto/1.0'})
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                data = response.read(2_000_001)
+        except OSError as error:
+            last_error = error
+            continue
+        if 100 < len(data) < 2_000_000 and data.startswith(b'\xff\xd8\xff') and data.endswith(b'\xff\xd9'):
+            break
+        last_error = ValueError('Recording artwork was unavailable or invalid.')
+    else:
+        raise ValueError('No thumbnail available for this recording.') from last_error
     with tempfile.NamedTemporaryFile(dir=CACHE, suffix='.jpg', delete=False) as temporary:
         temporary.write(data)
         temporary_name = temporary.name
@@ -54,3 +63,14 @@ def chosen_cover(row):
         return None
     path = cover_path(row['candidates'][choice])
     return path if valid_jpeg(path) else None
+
+def preview_candidates(row, choice):
+    candidates = row['candidates']
+    return candidates[choice:choice+1] if choice >= 0 else candidates
+
+def preview_cover(row, choice):
+    for candidate in preview_candidates(row, choice):
+        path = cover_path(candidate)
+        if valid_jpeg(path):
+            return path
+    return None

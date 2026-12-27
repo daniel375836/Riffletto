@@ -6,7 +6,7 @@ gi.require_version('Gtk','3.0')
 from gi.repository import Gtk, GLib, Gio, Gdk, Pango, GdkPixbuf
 import app
 from player import Player
-from artwork import fetch_cover, chosen_cover
+from artwork import fetch_cover, preview_candidates, preview_cover
 from audio_cache import find_local
 from spotify_import import import_playlist
 
@@ -71,7 +71,8 @@ class MusicShelf(Gtk.Application):
 .riffletto progressbar trough {min-height:30px;background-color:#36454f;border:1px solid #91a6ae;border-radius:10px;}
 .riffletto progressbar progress {min-height:30px;background-image:none;background-color:#78cf8b;border-radius:10px;}
 .riffletto .transfer-stats {color:#ffffff;font-weight:bold;font-size:14px;}
-.riffletto .status {color:#bce695;}
+.riffletto .status {color:#bce695;font-size:16px;font-weight:bold;}
+.riffletto .song-number {font-size:22px;font-weight:bold;}
 .riffletto .song {padding:18px;background-color:#202632;border:0;border-radius:18px;margin-bottom:12px;}
 .riffletto button {border:0;border-radius:12px;padding:10px 14px;box-shadow:none;}
 .riffletto entry {border:1px solid #384253;border-radius:10px;padding:8px;box-shadow:none;}
@@ -115,9 +116,6 @@ class MusicShelf(Gtk.Application):
         self.search_progress=Gtk.ProgressBar();self.search_progress.set_show_text(True);self.search_progress.set_text('Ready');terminal_box.pack_start(self.search_progress,False,False,0)
         self.progress=Gtk.ProgressBar();self.progress.set_show_text(True);self.progress.set_text('0/0 songs downloaded · 0%');self.progress.set_size_request(-1,64)
         terminal_box.pack_start(self.progress,False,False,0)
-        terminal_box.pack_start(Gtk.Label(label='Artwork scanning',xalign=0),False,False,0)
-        self.artwork_progress=Gtk.ProgressBar();self.artwork_progress.set_show_text(True);self.artwork_progress.set_text('Ready');terminal_box.pack_start(self.artwork_progress,False,False,0)
-        self.artwork_done=0;self.artwork_total=0
         self.transfer_stats=Gtk.Label(label='0.0 MB downloaded · 0.00 MB/s',xalign=0);self.transfer_stats.get_style_context().add_class('transfer-stats');terminal_box.pack_start(self.transfer_stats,False,False,0)
         self.progress_detail=Gtk.Label(label='',xalign=0);self.progress_detail.set_no_show_all(True);terminal_box.pack_start(self.progress_detail,False,False,0)
         columns.connect("size-allocate",lambda widget,allocation:terminal_box.set_size_request(max(240,(allocation.width-20)//3),-1))
@@ -268,7 +266,7 @@ class MusicShelf(Gtk.Application):
             self.list.remove(self.list.get_children()[i]);self.editors.pop(i);self.song_actions.pop(i);self.art_images.pop(id(app.STATE['rows'][i]),None);app.STATE['rows'].pop(i)
         missing=3-sum(not r['title'] and not r['artist'] for r in app.STATE['rows'])
         for index, box in enumerate(self.list.get_children(), 1):
-            box.get_children()[0].set_text(f'SONG {index:02d} · Recording details')
+            box.get_children()[0].set_text(str(index))
         if missing>0:
             start=len(app.STATE['rows']);app.STATE['rows'].extend(app.blank_row() for _ in range(missing))
             self.render(start)
@@ -278,7 +276,9 @@ class MusicShelf(Gtk.Application):
             self.editors=[];self.song_actions=[];self.art_images={}
         for row in app.STATE['rows'][start:]:
             box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8);box.get_style_context().add_class('song')
-            box.pack_start(Gtk.Label(label=f'SONG {len(self.editors)+1:02d} · Recording details',xalign=0),False,False,0)
+            number=Gtk.Label(label=str(len(self.editors)+1),xalign=0)
+            number.get_style_context().add_class('song-number')
+            box.pack_start(number,False,False,0)
             fields=Gtk.Box(spacing=8);box.pack_start(fields,False,False,0)
             entries={}
             for key in ('title','artist'):
@@ -312,7 +312,7 @@ class MusicShelf(Gtk.Application):
             combo.set_active(row['choice']+1 if row.get('choice') is not None else 0);combo.set_sensitive(bool(row['candidates']));box.pack_start(Gtk.Label(label='Recording to download',xalign=0),False,False,0);box.pack_start(combo,False,False,0)
             art_toggle=Gtk.CheckButton(label='Save recording artwork');art_toggle.set_active(row.get('artwork',True));art_toggle.connect('toggled',lambda button,r=row:r.update(artwork=button.get_active()));details.pack_start(art_toggle,False,False,0)
             art_image=Gtk.Image();art_image.set_size_request(110,100);box.pack_start(art_image,False,False,0);self.art_images[id(row)]=art_image
-            box.pack_start(Gtk.Label(label='Artwork preview · selected recording or first match',xalign=0),False,False,0)
+            box.pack_start(Gtk.Label(label='Artwork preview · selected recording or available match',xalign=0),False,False,0)
             combo.connect('changed',lambda c,r=row:self.refresh_artwork(r,c.get_active()-1))
             self.refresh_artwork(row,combo.get_active()-1)
             actions=Gtk.Box(spacing=8,homogeneous=True);box.pack_start(actions,False,False,0)
@@ -328,7 +328,7 @@ class MusicShelf(Gtk.Application):
     def refresh_artwork(self,row,choice):
         image=self.art_images.get(id(row))
         if image is None:return
-        path=chosen_cover(dict(row,choice=max(choice,0)))
+        path=preview_cover(row,choice)
         try:
             pix=GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path),110,100,True) if path else None
             image.set_from_pixbuf(pix)
@@ -338,9 +338,9 @@ class MusicShelf(Gtk.Application):
             return
         selected = []
         for row, (_, combo, _) in zip(app.STATE['rows'], self.editors):
-            choice = max(combo.get_active() - 1, 0)
-            if row['candidates']:
-                selected.append((row, combo, row['candidates'][choice]))
+            candidates = preview_candidates(row,combo.get_active()-1)
+            if candidates:
+                selected.append((row, combo, candidates))
         if not selected:
             self.error('Find recordings before scanning artwork.')
             return
@@ -348,18 +348,23 @@ class MusicShelf(Gtk.Application):
         self.artwork_done = self.artwork_missing = 0
         self.artwork_total = len(selected)
         self.scan_button.set_sensitive(False)
+        self.scan_button.set_label('Scanning artwork…')
         def worker():
             results = {}
-            for row, combo, candidate in selected:
-                key = candidate['id']
-                if key not in results:
-                    try:
-                        fetch_cover(candidate)
-                        results[key] = True
-                    except Exception as error:
-                        results[key] = False
-                        app.log('Artwork unavailable: '+str(error))
-                GLib.idle_add(self.finish_artwork_item, row, combo, results[key])
+            for row, combo, candidates in selected:
+                available = False
+                for candidate in candidates:
+                    key = candidate['id']
+                    if key not in results:
+                        try:
+                            fetch_cover(candidate)
+                            results[key] = True
+                        except (OSError, ValueError):
+                            results[key] = False
+                    if results[key]:
+                        available = True
+                        break
+                GLib.idle_add(self.finish_artwork_item, row, combo, available)
         threading.Thread(target=worker, daemon=True).start()
 
     def finish_artwork_item(self, row, combo, available):
@@ -369,6 +374,8 @@ class MusicShelf(Gtk.Application):
             self.refresh_artwork(row, combo.get_active()-1)
         if self.artwork_done == self.artwork_total:
             self.artwork_scanning = False
+            self.scan_button.set_label('Scan artwork')
+            app.log(f'Artwork checked for {self.artwork_total} songs · {self.artwork_missing} unavailable')
         return False
 
     def preview_song(self,row,combo,entries):
@@ -469,9 +476,6 @@ class MusicShelf(Gtk.Application):
         search=app.STATE.get('search_progress',{});found=search.get('done',0);count=search.get('total',0)
         self.search_progress.set_fraction(found/count if count else 0)
         self.search_progress.set_text(f'{found}/{count} checked' if count else 'Ready')
-        if self.artwork_total:
-            self.artwork_progress.set_fraction(self.artwork_done/self.artwork_total)
-            self.artwork_progress.set_text(f'{self.artwork_done}/{self.artwork_total} scanned · {self.artwork_missing} unavailable')
         progress=app.STATE['progress'];total=progress['total']
         if progress['processed']!=getattr(self,'_last_artwork_download',None):
             self._last_artwork_download=progress['processed']

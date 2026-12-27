@@ -11,7 +11,7 @@ from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput
 import app
 import runtime_config as config
 from audio_cache import find_local, fetch_preview
-from artwork import fetch_cover, chosen_cover
+from artwork import fetch_cover, preview_candidates, preview_cover
 
 class Signals(QObject):
     finished=Signal(object);failed=Signal(str)
@@ -120,7 +120,7 @@ class TrimDialog(QDialog):
 class SongCard(QGroupBox):
     def __init__(self,row,window):
         super().__init__();self.row=row;self.window=window;layout=QVBoxLayout(self)
-        self.setTitle('SONG');form=QFormLayout();layout.addLayout(form);self.fields={}
+        self.setObjectName('songCard');form=QFormLayout();layout.addLayout(form);self.fields={}
         for key,label in [('title','Song title'),('artist','Artist')]:
             entry=QLineEdit(row.get(key,''));form.addRow(label,entry);self.fields[key]=entry
         self.optional=QGroupBox('Optional details · Album, Genre, Year, File type, Artwork');self.optional.setCheckable(True);self.optional.setChecked(False)
@@ -138,7 +138,7 @@ class SongCard(QGroupBox):
             self.choice.addItem(f"{candidate['title']} · {candidate['channel']} · {clock(candidate.get('duration') or 0)}")
         self.choice.setCurrentIndex((row['choice']+1) if row['choice'] is not None else 0)
         form.addRow('Recording to download',self.choice)
-        self.cover=QLabel('Artwork preview appears here after a scan');self.cover.setObjectName('coverPreview');self.cover.setMinimumHeight(100);self.cover.setAlignment(Qt.AlignCenter);self.cover.setToolTip('Shows the chosen recording or the first match');layout.addWidget(self.cover)
+        self.cover=QLabel('Artwork preview appears here after a scan');self.cover.setObjectName('coverPreview');self.cover.setMinimumHeight(100);self.cover.setAlignment(Qt.AlignCenter);self.cover.setToolTip('Shows the chosen recording or an available match');layout.addWidget(self.cover)
         self.choice.currentIndexChanged.connect(lambda _:self.refresh_cover())
         self.refresh_cover()
         actions=QHBoxLayout();actions.addWidget(button('Listen / trim',lambda:window.preview(self)));actions.addWidget(button('Download song',lambda:window.download([self])));layout.addLayout(actions)
@@ -146,7 +146,7 @@ class SongCard(QGroupBox):
         for key in ('title','artist'):self.fields[key].textChanged.connect(window.ensure_blank_cards)
     def refresh_cover(self):
         choice=self.choice.currentIndex()-1
-        path=chosen_cover(dict(self.row,choice=max(choice,0)))
+        path=preview_cover(self.row,choice)
         marker=(choice,str(path) if path else '')
         if getattr(self,'_cover_marker',None)==marker:return
         self._cover_marker=marker
@@ -182,17 +182,17 @@ class Window(QMainWindow):
             if label=='Find Recordings All':control.setObjectName('primaryAction')
             actions.addWidget(control)
         left.addLayout(actions)
-        left.addWidget(button('Scan artwork',self.scan_artwork))
+        self.scan_button=button('Scan artwork',self.scan_artwork);left.addWidget(self.scan_button)
         tools=QHBoxLayout()
         for label,action in [('Trim a saved song',self.trim_saved),('Music folder',self.open_folder),('Save location…',self.folder)]:tools.addWidget(button(label,action))
         left.addLayout(tools)
         self.songs=QVBoxLayout();left.addLayout(self.songs);left.addStretch()
         right=QWidget();activity=QVBoxLayout(right);activity.addWidget(QLabel('Activity'))
         self.log=QPlainTextEdit();self.log.setReadOnly(True);self.log.setMaximumBlockCount(2000);activity.addWidget(self.log)
-        self.status=QLabel('Ready');self.status.setWordWrap(True);activity.addWidget(self.status)
+        self.status=QLabel('Ready');self.status.setObjectName('activityStatus');self.status.setWordWrap(True);activity.addWidget(self.status)
         activity.addWidget(QLabel('Finding recordings'));self.search_progress=QProgressBar();activity.addWidget(self.search_progress);self.search_stats=QLabel('Ready');activity.addWidget(self.search_stats)
         self.progress=QProgressBar();activity.addWidget(QLabel('Audio downloads'));activity.addWidget(self.progress);self.stats=QLabel();activity.addWidget(self.stats)
-        activity.addWidget(QLabel('Artwork scanning'));self.artwork_progress=QProgressBar();activity.addWidget(self.artwork_progress);self.artwork_status=QLabel('Ready');activity.addWidget(self.artwork_status);split.addWidget(right);split.setSizes([800,400])
+        split.addWidget(right);split.setSizes([800,400])
         self.theme=config.settings().get('theme','dark');self.apply_theme()
         self.timer=QTimer(self);self.timer.timeout.connect(self.poll);self.timer.start(250)
         self.render([app.blank_row() for _ in range(3)])
@@ -210,7 +210,7 @@ class Window(QMainWindow):
     def render(self,rows):
         while self.songs.count():self.songs.takeAt(0).widget().deleteLater()
         self.cards=[SongCard(row,self) for row in rows]
-        for index,card in enumerate(self.cards,1):card.setTitle(f'SONG {index:02d}');self.songs.addWidget(card)
+        for index,card in enumerate(self.cards,1):card.setTitle(str(index));self.songs.addWidget(card)
         self.ensure_blank_cards()
     def search(self):
         try:
@@ -249,40 +249,42 @@ class Window(QMainWindow):
             self.cards.remove(card);self.songs.removeWidget(card);card.deleteLater()
         missing=3-sum(not c.fields['title'].text().strip() and not c.fields['artist'].text().strip() for c in self.cards)
         for _ in range(max(0,missing)):self.add_song()
-        for index,card in enumerate(self.cards,1):card.setTitle(f'SONG {index:02d}')
+        for index,card in enumerate(self.cards,1):card.setTitle(str(index))
     def add_song(self):
-        card=SongCard(app.blank_row(),self);self.cards.append(card);card.setTitle(f'SONG {len(self.cards):02d}');self.songs.addWidget(card)
+        card=SongCard(app.blank_row(),self);self.cards.append(card);card.setTitle(str(len(self.cards)));self.songs.addWidget(card)
     def scan_artwork(self):
         if self.pending or app.STATE['busy']:
             return
-        selected = [card.row['candidates'][max(card.choice.currentIndex()-1,0)]
+        selected = [preview_candidates(card.row,card.choice.currentIndex()-1)
                     for card in self.cards if card.row['candidates']]
         if not selected:
             self.error('Find recordings before scanning artwork.')
             return
-        self.artwork_progress.setRange(0, len(selected))
-        self.artwork_progress.setValue(0)
-        self.artwork_done = self.artwork_missing = 0
-        self.artwork_total = len(selected)
-        self.artwork_status.setText('Scanning artwork…')
+        self.scan_button.setText('Scanning artwork…')
 
         def work():
             results = {}
-            for candidate in selected:
-                key = candidate['id']
-                if key not in results:
-                    try:
-                        fetch_cover(candidate)
-                        results[key] = True
-                    except Exception as error:
-                        results[key] = False
-                        app.log('Artwork unavailable: '+str(error))
-                self.artwork_missing += not results[key]
-                self.artwork_done += 1
+            missing = 0
+            for candidates in selected:
+                for candidate in candidates:
+                    key = candidate['id']
+                    if key not in results:
+                        try:
+                            fetch_cover(candidate)
+                            results[key] = True
+                        except (OSError, ValueError):
+                            results[key] = False
+                    if results[key]:
+                        break
+                else:
+                    missing += 1
+            return missing
 
-        def done(_):
+        def done(missing):
+            self.scan_button.setText('Scan artwork')
             for card in self.cards:
                 card.refresh_cover()
+            app.log(f'Artwork checked for {len(selected)} songs · {missing} unavailable')
 
         self.task(work, done)
 
@@ -332,9 +334,7 @@ class Window(QMainWindow):
     def poll(self):
         for sequence,text in list(app.LOG):
             if sequence>self.log_cursor:self.log.appendPlainText(text);self.log_cursor=sequence
-        if getattr(self,'artwork_total',0):
-            self.artwork_progress.setValue(self.artwork_done);self.artwork_status.setText(f'{self.artwork_done}/{self.artwork_total} scanned · {self.artwork_missing} unavailable')
-        cover_change=(getattr(self,'artwork_done',0),app.STATE['progress']['processed'])
+        cover_change=app.STATE['progress']['processed']
         if cover_change!=getattr(self,'_last_cover_change',None):
             self._last_cover_change=cover_change
             for card in self.cards:
@@ -365,7 +365,7 @@ class Window(QMainWindow):
         dark=self.theme=='dark';self.heading.setStyleSheet('font-size:28px;font-weight:700')
         bg,card,fg,edge=('#000000','#252d3b','#f3f6fa','#4c5b70') if dark else ('#edf1f6','#ffffff','#172638','#64758b')
         self.theme_button.setText('☀' if dark else '☾');self.theme_button.setToolTip('Switch to light mode' if dark else 'Switch to dark mode')
-        self.setStyleSheet(f'''QWidget {{background:{bg};color:{fg};font-size:13px;}} QGroupBox,QPlainTextEdit,QLineEdit,QComboBox,QDoubleSpinBox {{background:{card};border:1px solid {edge};border-radius:8px;padding:8px;}} QGroupBox {{margin-top:10px;}} QPushButton {{background:{card};border:1px solid {edge};border-radius:10px;padding:10px;}} QPushButton:hover {{border-color:#37aa8a;}} QPushButton#primaryAction {{background:#80edc5;color:#11151b;border:0;font-weight:700;}} QPushButton#primaryAction:hover {{background:#a2f4d8;}} QPushButton:disabled {{color:#8290a0;}} QProgressBar {{border:1px solid {edge};border-radius:8px;text-align:center;min-height:28px;}} QProgressBar::chunk {{background:#37aa8a;border-radius:8px;}} QScrollArea {{border:0;}} QLabel#coverPreview {{background:{card};border:1px solid {edge};border-radius:10px;color:#9ab4bd;}}''')
+        self.setStyleSheet(f'''QWidget {{background:{bg};color:{fg};font-size:13px;}} QGroupBox,QPlainTextEdit,QLineEdit,QComboBox,QDoubleSpinBox {{background:{card};border:1px solid {edge};border-radius:8px;padding:8px;}} QGroupBox {{margin-top:10px;}} QGroupBox#songCard {{margin-top:23px;}} QGroupBox#songCard::title {{font-size:22px;font-weight:700;}} QLabel#activityStatus {{font-size:16px;font-weight:700;}} QPushButton {{background:{card};border:1px solid {edge};border-radius:10px;padding:10px;}} QPushButton:hover {{border-color:#37aa8a;}} QPushButton#primaryAction {{background:#80edc5;color:#11151b;border:0;font-weight:700;}} QPushButton#primaryAction:hover {{background:#a2f4d8;}} QPushButton:disabled {{color:#8290a0;}} QProgressBar {{border:1px solid {edge};border-radius:8px;text-align:center;min-height:28px;}} QProgressBar::chunk {{background:#37aa8a;border-radius:8px;}} QScrollArea {{border:0;}} QLabel#coverPreview {{background:{card};border:1px solid {edge};border-radius:10px;color:#9ab4bd;}}''')
         if not dark:
             self.setStyleSheet(self.styleSheet()+"""
 QPushButton,QComboBox {background:#dce6f2;color:#172638;border:1px solid #64758b;}

@@ -263,9 +263,29 @@ def test_artwork_scans_each_song_without_selecting_downloads(tmp_path, monkeypat
     monkeypatch.setattr(qt_app, 'fetch_cover', fetch)
     window.scan_artwork()
     cards = window.cards[:2]
-    assert window.artwork_done == 2
     assert all(card.choice.currentIndex() == 0 for card in cards)
     previews = [card.cover.pixmap().toImage() for card in cards]
     assert all(not image.isNull() for image in previews)
     assert previews[0].pixel(10, 10) != previews[1].pixel(10, 10)
     window.close()
+
+def test_missing_high_quality_thumbnail_falls_back_for_same_recording(tmp_path, monkeypatch):
+    from io import BytesIO
+    from urllib.error import HTTPError
+    import artwork
+
+    monkeypatch.setattr(artwork, 'CACHE', tmp_path)
+    calls = []
+    thumbnail = b'\xff\xd8\xff' + b'x' * 128 + b'\xff\xd9'
+
+    def request(url, timeout):
+        calls.append(url.full_url)
+        if url.full_url.endswith('/hqdefault.jpg'):
+            raise HTTPError(url.full_url, 404, 'Missing', {}, None)
+        return BytesIO(thumbnail)
+
+    monkeypatch.setattr(artwork.urllib.request, 'urlopen', request)
+    assert artwork.fetch_cover({'id': 'AAAAAAAAAAA'}).read_bytes() == thumbnail
+    assert [url.rsplit('/', 2)[-2:] for url in calls] == [
+        ['AAAAAAAAAAA', 'hqdefault.jpg'], ['AAAAAAAAAAA', 'mqdefault.jpg'],
+    ]
