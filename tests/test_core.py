@@ -202,3 +202,32 @@ def test_repeated_search_uses_edited_card_title(monkeypatch):
     window.cards[0].fields['title'].setText('Corrected');window.search()
     assert [r['title'] for r in captured]==['Corrected']
     window.close()
+
+def test_artwork_cache_rejects_invalid_file(tmp_path,monkeypatch):
+    import artwork
+    monkeypatch.setattr(artwork,'CACHE',tmp_path)
+    candidate={'id':'A_b-0123456'}
+    path=artwork.cover_path(candidate);path.write_bytes(b'not a jpeg'*300)
+    assert artwork.chosen_cover({'choice':0,'candidates':[candidate]}) is None
+    assert not artwork.valid_jpeg(path)
+    with pytest.raises(ValueError):artwork.cover_path({'id':'../../unsafe'})
+
+def test_artwork_embedding_does_not_block_audio(tmp_path,monkeypatch):
+    import artwork,shutil,subprocess
+    ffmpeg=shutil.which('ffmpeg');probe=shutil.which('ffprobe')
+    if not ffmpeg or not probe:pytest.skip('FFmpeg required')
+    monkeypatch.setattr(app,'FFMPEG',ffmpeg);monkeypatch.setattr(app,'MUSIC',tmp_path)
+    cover=tmp_path/'cover.jpg'
+    subprocess.run([ffmpeg,'-v','error','-f','lavfi','-i','color=c=blue:s=120x120:d=1','-frames:v','1',str(cover)],check=True)
+    monkeypatch.setattr(artwork,'fetch_cover',lambda candidate:cover)
+    monkeypatch.setattr(artwork,'chosen_cover',lambda row:cover)
+    def yt(args,timeout):
+        output=pathlib.Path(args[args.index('-o')+1].replace('%(ext)s','webm'))
+        subprocess.run([ffmpeg,'-v','error','-f','lavfi','-i','sine=duration=1','-c:a','libopus',str(output)],check=True)
+    monkeypatch.setattr(app,'yt',yt)
+    row=dict(app.blank_row(),title='Test',artist='Artist',format='mp3',candidates=[{'id':'A_b-0123456','url':'https://www.youtube.com/watch?v=A_b-0123456'}],choice=0)
+    app.download([row]);assert row['status']=='Complete',row.get('error')
+    output=tmp_path/'Test - Artist.mp3'
+    data=json.loads(subprocess.check_output([probe,'-v','error','-show_streams','-of','json',str(output)]))
+    assert any(stream.get('disposition',{}).get('attached_pic') for stream in data['streams'])
+    assert (tmp_path/'Test - Artist.jpg').exists()

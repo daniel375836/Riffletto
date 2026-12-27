@@ -82,6 +82,7 @@ def parse(text,order):
     return rows
 
 def search(rows):
+    STATE['search_progress']={'total':len(rows),'done':0}
     try:
         for row in rows:
             STATE['message']='Finding '+row['title'];row.update(status='Searching',error='',candidates=[],choice=None)
@@ -92,6 +93,7 @@ def search(rows):
                 row['status']='Choose a recording' if row['candidates'] else 'No matches'
                 log(f"Found {len(row['candidates'])} recordings for {row['title']} — {row['artist']}")
             except Exception as e:row['status']='Search failed';row['error']=str(e)
+            finally:STATE['search_progress']['done']+=1
         STATE['message']='Choose the recordings you want. All songs start on Don’t Download.'
     finally:STATE['busy']=False
 
@@ -171,7 +173,6 @@ def download(rows):
                     from audio_cache import cached_path
                     preview=cached_path(row['candidates'][row['choice']]['url'])
                     if valid_audio(preview):
-                        import shutil
                         shutil.copyfile(preview,tmp/'source.webm');log('Reused saved preview audio')
                     else:
                         yt(['-f','bestaudio[ext=webm]','--newline','--progress','--progress-delta','0.25','--progress-template',PROGRESS_TEMPLATE,'-o',str(tmp/'source.%(ext)s'),row['candidates'][row['choice']]['url']],900)
@@ -183,10 +184,28 @@ def download(rows):
                     if row.get('start') or row.get('end'):
                         trimmed=tmp/'trimmed.webm';trim(source,trimmed,row.get('start',''),row.get('end',''));source=trimmed
                     tag(source,tagged,row['title'],row['artist'],row.get('album',''),row.get('genre',''),row.get('year',''))
+                    if row.get('artwork',True):
+                        try:
+                            from artwork import fetch_cover
+                            cover=fetch_cover(row['candidates'][row['choice']])
+                            row['cover_path']=str(cover)
+                            if format in ('mp3','m4a','flac'):
+                                with_cover=tmp/('with-cover.'+format)
+                                run([FFMPEG,'-nostdin','-v','error','-i',str(tagged),'-i',str(cover),'-map','0:a:0','-map','1:v:0','-c:a','copy','-c:v','mjpeg','-disposition:v:0','attached_pic',str(with_cover)])
+                                run([FFMPEG,'-nostdin','-v','error','-xerror','-i',str(with_cover),'-map','0:a:0','-f','null','-'])
+                                tagged=with_cover
+                        except Exception as error:log('Artwork unavailable for '+row['title']+': '+str(error))
                     dest=MUSIC/(clean(row['title']+' - '+row['artist'])+'.'+format)
                     # Atomic publish without overwriting an existing song.
                     try:publish(tagged,dest)
                     except FileExistsError:row['status']='Already in library';log('Skipped existing file: '+row['title']);continue
+                    from artwork import chosen_cover
+                    cover=chosen_cover(row) if row.get('artwork',True) else None
+                    if cover:
+                        sidecar=dest.with_suffix('.jpg')
+                        try:
+                            if not sidecar.exists():shutil.copyfile(cover,sidecar)
+                        except OSError as error:log('Artwork could not be saved: '+str(error))
                     row['status']='Complete';row['file']=str(dest);log('Saved and verified: '+str(dest))
             except Exception as e:row['status']='Failed';row['error']=str(e)
             finally:
