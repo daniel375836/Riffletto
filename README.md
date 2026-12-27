@@ -23,7 +23,7 @@ It is useful for people who already use yt-dlp, maintain an offline music folder
 ![Audio preview and trim selection with draggable mint handles](docs/images/trim.png)
 *Actual trim editor using a generated test tone. The highlighted region is the section to keep.*
 
-Click **Listen / trim** beside a song, preview the audio, and adjust the selection. Use **Trim a saved song** for an existing audio file. Cached previews can be reused for the download. Artwork comes from the selected YouTube recording thumbnail, so review it before saving. MP3, M4A and FLAC files receive embedded artwork when FFmpeg supports it; all supported formats also receive a matching JPEG file beside the song. Artwork is optional and does not block the audio download if unavailable.
+Click **Listen / trim** beside a song, preview the audio, and adjust the selection. Use **Trim a saved song** for an existing audio file. Cached previews can be reused for the download. Scan artwork previews the selected recording’s thumbnail or the first match for songs with no recording selected. Review the thumbnail before saving. MP3, M4A and FLAC files receive embedded artwork when FFmpeg supports it; all supported formats also receive a matching JPEG file beside the song. Artwork is optional and does not block the audio download if unavailable.
 
 ## A simple workflow
 

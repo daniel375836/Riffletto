@@ -231,3 +231,41 @@ def test_artwork_embedded_in_mp3(tmp_path,monkeypatch):
     data=json.loads(subprocess.check_output([probe,'-v','error','-show_streams','-of','json',str(output)]))
     assert any(stream.get('disposition',{}).get('attached_pic') for stream in data['streams'])
     assert (tmp_path/'Test - Artist.jpg').exists()
+
+def test_artwork_scans_each_song_without_selecting_downloads(tmp_path, monkeypatch):
+    import artwork
+    import qt_app
+    from PySide6.QtGui import QImage
+    from PySide6.QtWidgets import QApplication
+
+    monkeypatch.setenv('QT_QPA_PLATFORM', 'offscreen')
+    monkeypatch.setattr(artwork, 'CACHE', tmp_path)
+    application = QApplication.instance() or QApplication([])
+    window = qt_app.Window()
+    candidates = [
+        {'id': str(index).zfill(11), 'title': f'Song {index}', 'channel': 'Artist'}
+        for index in range(2)
+    ]
+    rows = [
+        dict(app.blank_row(), title=candidate['title'], artist='Artist', candidates=[candidate])
+        for candidate in candidates
+    ]
+    window.render(rows)
+    monkeypatch.setattr(window, 'task', lambda work, done: done(work()))
+
+    def fetch(candidate):
+        image = QImage(100, 100, QImage.Format_RGB32)
+        image.fill(0xFFFF0000 if candidate == candidates[0] else 0xFF00FF00)
+        target = artwork.cover_path(candidate)
+        assert image.save(str(target))
+        return target
+
+    monkeypatch.setattr(qt_app, 'fetch_cover', fetch)
+    window.scan_artwork()
+    cards = window.cards[:2]
+    assert window.artwork_done == 2
+    assert all(card.choice.currentIndex() == 0 for card in cards)
+    previews = [card.cover.pixmap().toImage() for card in cards]
+    assert all(not image.isNull() for image in previews)
+    assert previews[0].pixel(10, 10) != previews[1].pixel(10, 10)
+    window.close()

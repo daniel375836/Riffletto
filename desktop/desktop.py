@@ -42,52 +42,53 @@ class MusicShelf(Gtk.Application):
         self.window=Gtk.ApplicationWindow(application=self,title='Riffletto')
         self.window.get_style_context().add_class('riffletto')
         self.window.set_icon_from_file(str(app.ROOT/'assets'/'riffletto.svg'))
-        self.window.set_default_size(1100,760);self.window.maximize()
+        self.window.set_default_size(1100,760)
+        self.window.connect('key-press-event',self.window_key)
         self.window.connect('delete-event',self.closing)
         self.theme_css=Gtk.CssProvider();self.dark_css='''
-.riffletto, window.riffletto, dialog.riffletto, .riffletto > box, .riffletto headerbar {background-color:#080b10;color:#eef3eb;}
+.riffletto, window.riffletto, dialog.riffletto, .riffletto > box, .riffletto headerbar {background-color:#000000;color:#eef3eb;}
 .riffletto label {color:#eef3eb;}
-.riffletto textview text, .riffletto entry {background:#141b24;color:#ffffff;}
-.riffletto button {padding:9px 15px;background-image:none;background-color:#1e2a35;color:#ffffff;border:1px solid #71888d;}
+.riffletto textview text, .riffletto entry {background:#202632;color:#ffffff;}
+.riffletto button {padding:9px 15px;background-image:none;background-color:#30394b;color:#ffffff;border:1px solid #71888d;}
 .riffletto button label, .riffletto combobox label {color:#ffffff;}
-.riffletto button:hover {background-image:none;background-color:#27424c;}
+.riffletto button:hover {background-image:none;background-color:#49616a;}
 .riffletto button:disabled {background-image:none;background-color:#263236;color:#91a0a4;}
 .riffletto button:disabled label {color:#91a0a4;}
-.riffletto combobox button, .riffletto combobox box {background-color:#1e2a35;color:#ffffff;}
-.riffletto menu, .riffletto menuitem, .riffletto popover, .riffletto popover contents {background-color:#18262d;color:#ffffff;}
+.riffletto combobox button, .riffletto combobox box {background-color:#30394b;color:#ffffff;}
+.riffletto menu, .riffletto menuitem, .riffletto popover, .riffletto popover contents {background-color:#253236;color:#ffffff;}
 .riffletto menuitem label, .riffletto menu label {color:#ffffff;}
 .riffletto menuitem:hover {background-color:#47616a;}
 .riffletto combobox { -GtkComboBox-appears-as-list: true; }
 .riffletto combobox arrow {color:#ffffff;min-width:16px;min-height:16px;}
-.riffletto .theme-switch {background-color:#141b24;border:1px solid #37515c;border-radius:22px;padding:4px;}
+.riffletto .theme-switch {background-color:#202632;border:1px solid #384253;border-radius:22px;padding:4px;}
 .riffletto .theme-option {background:transparent;border:0;box-shadow:none;border-radius:17px;padding:7px 12px;}
-.riffletto .theme-option:checked {background-color:#f3b86c;}
+.riffletto .theme-option:checked {background-color:#80edc5;}
 .riffletto .theme-option:checked label {color:#17232d;font-weight:bold;}
-.riffletto .theme-option:hover {background-color:#27424c;}
-.riffletto .theme-option:checked:hover {background-color:#f3b86c;}
+.riffletto .theme-option:hover {background-color:#49616a;}
+.riffletto .theme-option:checked:hover {background-color:#80edc5;}
 .riffletto .heading {font-size:28px;font-weight:bold;}
 .riffletto progressbar text {color:#ffffff;font-size:14px;font-weight:bold;}
 .riffletto progressbar trough {min-height:30px;background-color:#36454f;border:1px solid #91a6ae;border-radius:10px;}
-.riffletto progressbar progress {min-height:30px;background-image:none;background-color:#d99448;border-radius:10px;}
+.riffletto progressbar progress {min-height:30px;background-image:none;background-color:#78cf8b;border-radius:10px;}
 .riffletto .transfer-stats {color:#ffffff;font-weight:bold;font-size:14px;}
-.riffletto .status {color:#e9bb83;}
-.riffletto .song {padding:18px;background-color:#141b24;border:0;border-radius:18px;margin-bottom:12px;}
+.riffletto .status {color:#bce695;}
+.riffletto .song {padding:18px;background-color:#202632;border:0;border-radius:18px;margin-bottom:12px;}
 .riffletto button {border:0;border-radius:12px;padding:10px 14px;box-shadow:none;}
-.riffletto entry {border:1px solid #37515c;border-radius:10px;padding:8px;box-shadow:none;}
-.riffletto .panel {background-color:#141b24;border:1px solid #37515c;border-radius:20px;padding:18px;}
+.riffletto entry {border:1px solid #384253;border-radius:10px;padding:8px;box-shadow:none;}
+.riffletto .panel {background-color:#202632;border:1px solid #384253;border-radius:20px;padding:18px;}
 .riffletto .section-title {font-size:22px;font-weight:bold;}
 .riffletto .caption {color:#91a0a4;font-size:12px;}
-.riffletto .primary {background-color:#f3b86c;}
+.riffletto .primary {background-color:#80edc5;}
 .riffletto .primary label {color:#17232d;font-weight:bold;}
-.riffletto .primary:hover {background-color:#d99448;}
-.riffletto .input-frame {border:1px solid #37515c;border-radius:12px;padding:8px;background-color:#080b10;}
+.riffletto .primary:hover {background-color:#78cf8b;}
+.riffletto .input-frame {border:1px solid #384253;border-radius:12px;padding:8px;background-color:#000000;}
 .riffletto .input-frame > border {border:0;}
 .riffletto combobox box {background:transparent;}
-.riffletto .input-frame textview, .riffletto .input-frame textview text {background-color:#080b10;}
+.riffletto .input-frame textview, .riffletto .input-frame textview text {background-color:#000000;}
 .riffletto .appearance-button {padding:8px;border-radius:18px;min-width:20px;min-height:20px;}
-.riffletto .quiet {background-color:#1e2a35;color:#ffffff;padding:10px 14px;border:1px solid #71888d;border-radius:12px;}
+.riffletto .quiet {background-color:#30394b;color:#ffffff;padding:10px 14px;border:1px solid #71888d;border-radius:12px;}
 .riffletto .quiet label {color:#ffffff;}
-.riffletto .quiet:hover {background:#27424c;}
+.riffletto .quiet:hover {background:#49616a;}
 .riffletto progressbar trough, .riffletto progressbar progress {min-height:9px;border:0;border-radius:5px;}
 .riffletto .activity textview text {color:#91a0a4;font-size:12px;}
 
@@ -102,13 +103,13 @@ class MusicShelf(Gtk.Application):
         tagline=Gtk.Label(label='Your music. Your collection.',xalign=1);tagline.get_style_context().add_class('caption');header.pack_end(tagline,False,False,4)
         columns=Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,spacing=20,homogeneous=False);root.pack_start(columns,True,True,0)
         left=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12)
-        self.left_scroll=Gtk.ScrolledWindow();self.left_scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC);self.left_scroll.add(left);columns.pack_start(self.left_scroll,True,True,0)
+        self.left_scroll=Gtk.ScrolledWindow();self.left_scroll.set_policy(Gtk.PolicyType.AUTOMATIC,Gtk.PolicyType.AUTOMATIC);self.left_scroll.add(left);columns.pack_start(self.left_scroll,True,True,0)
         terminal_box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12);terminal_box.get_style_context().add_class('panel');terminal_box.get_style_context().add_class('activity')
         activity_title=Gtk.Label(label='Activity',xalign=0);activity_title.get_style_context().add_class('section-title');terminal_box.pack_start(activity_title,False,False,0)
         activity_note=Gtk.Label(label='Live commands & download progress',xalign=0);activity_note.get_style_context().add_class('caption');terminal_box.pack_start(activity_note,False,False,0)
         self.terminal=Gtk.TextView();self.terminal.set_editable(False);self.terminal.set_cursor_visible(False);self.terminal.set_monospace(True);self.terminal.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         self.terminal.get_buffer().set_text("Ready. Commands will appear here when you search or download.\n")
-        self.terminal_scroll=Gtk.ScrolledWindow();self.terminal_scroll.set_min_content_height(300);self.terminal_scroll.add(self.terminal)
+        self.terminal_scroll=Gtk.ScrolledWindow();self.terminal_scroll.set_min_content_height(120);self.terminal_scroll.add(self.terminal)
         terminal_box.pack_start(self.terminal_scroll,True,True,0);columns.pack_start(terminal_box,False,True,0)
         terminal_box.pack_start(Gtk.Label(label='Finding recordings',xalign=0),False,False,0)
         self.search_progress=Gtk.ProgressBar();self.search_progress.set_show_text(True);self.search_progress.set_text('Ready');terminal_box.pack_start(self.search_progress,False,False,0)
@@ -147,13 +148,26 @@ class MusicShelf(Gtk.Application):
         self.input_handler=self.input.get_buffer().connect('changed',self.schedule_format)
         self.order.connect('changed',self.schedule_format)
         app.STATE['rows']=[app.blank_row() for _ in range(3)];self.render()
-        self.window.show_all();GLib.timeout_add(400,self.poll)
+        self.window.show_all();self.window.maximize();GLib.timeout_add(400,self.poll)
         missing=app.config.missing_dependencies()
         if missing:app.STATE['message']='Setup needed: '+', '.join(missing)+'. See README installation steps.'
+    def window_key(self, window, event):
+        fullscreen = bool(window.get_window().get_state() & Gdk.WindowState.FULLSCREEN)
+        if event.keyval == Gdk.KEY_F11:
+            if fullscreen:
+                window.unfullscreen()
+            else:
+                window.fullscreen()
+            return True
+        if event.keyval == Gdk.KEY_Escape and fullscreen:
+            window.unfullscreen()
+            return True
+        return False
+
     def apply_theme(self,theme):
         import re
         self.theme='light' if theme=='light' else 'dark'
-        colors={'#080b10':'#edf1f6','#eef3eb':'#18212b','#141b24':'#ffffff','#ffffff':'#17232d','#1e2a35':'#dce5ef','#71888d':'#899bad','#27424c':'#d0e3df','#263236':'#e9edf0','#91a0a4':'#465565','#18262d':'#ffffff','#47616a':'#d4e9e2','#36454f':'#dbe4e8','#91a6ae':'#84949b','#d99448':'#3aa77a','#e9bb83':'#286a44','#37515c':'#a9b8c8'}
+        colors={'#000000':'#edf1f6','#eef3eb':'#18212b','#202632':'#ffffff','#ffffff':'#17232d','#30394b':'#dce5ef','#71888d':'#899bad','#49616a':'#d0e3df','#263236':'#e9edf0','#91a0a4':'#465565','#253236':'#ffffff','#47616a':'#d4e9e2','#36454f':'#dbe4e8','#91a6ae':'#84949b','#78cf8b':'#3aa77a','#bce695':'#286a44','#384253':'#a9b8c8'}
         css=re.sub(r'#[0-9a-fA-F]{6}',lambda m:colors.get(m.group(),m.group()),self.dark_css) if self.theme=='light' else self.dark_css
         if self.theme=='light':
             css += """
@@ -298,7 +312,7 @@ class MusicShelf(Gtk.Application):
             combo.set_active(row['choice']+1 if row.get('choice') is not None else 0);combo.set_sensitive(bool(row['candidates']));box.pack_start(Gtk.Label(label='Recording to download',xalign=0),False,False,0);box.pack_start(combo,False,False,0)
             art_toggle=Gtk.CheckButton(label='Save recording artwork');art_toggle.set_active(row.get('artwork',True));art_toggle.connect('toggled',lambda button,r=row:r.update(artwork=button.get_active()));details.pack_start(art_toggle,False,False,0)
             art_image=Gtk.Image();art_image.set_size_request(110,100);box.pack_start(art_image,False,False,0);self.art_images[id(row)]=art_image
-            box.pack_start(Gtk.Label(label='Artwork preview · selected recording',xalign=0),False,False,0)
+            box.pack_start(Gtk.Label(label='Artwork preview · selected recording or first match',xalign=0),False,False,0)
             combo.connect('changed',lambda c,r=row:self.refresh_artwork(r,c.get_active()-1))
             self.refresh_artwork(row,combo.get_active()-1)
             actions=Gtk.Box(spacing=8,homogeneous=True);box.pack_start(actions,False,False,0)
@@ -314,7 +328,7 @@ class MusicShelf(Gtk.Application):
     def refresh_artwork(self,row,choice):
         image=self.art_images.get(id(row))
         if image is None:return
-        path=chosen_cover(dict(row,choice=choice)) if choice>=0 else None
+        path=chosen_cover(dict(row,choice=max(choice,0)))
         try:
             pix=GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path),110,100,True) if path else None
             image.set_from_pixbuf(pix)
@@ -324,11 +338,11 @@ class MusicShelf(Gtk.Application):
             return
         selected = []
         for row, (_, combo, _) in zip(app.STATE['rows'], self.editors):
-            choice = combo.get_active() - 1
-            if choice >= 0:
+            choice = max(combo.get_active() - 1, 0)
+            if row['candidates']:
                 selected.append((row, combo, row['candidates'][choice]))
         if not selected:
-            self.error('Choose at least one recording to scan artwork.')
+            self.error('Find recordings before scanning artwork.')
             return
         self.artwork_scanning = True
         self.artwork_done = self.artwork_missing = 0
@@ -485,7 +499,7 @@ class MusicShelf(Gtk.Application):
         busy=app.STATE['busy'];self.folder_button.set_sensitive(not busy);self.find.set_sensitive(not busy);self.download_button.set_sensitive(not busy and any(r['candidates'] for r in app.STATE['rows']))
         for preview,download_one,combo in getattr(self,'song_actions',[]):
             preview.set_sensitive(not busy);download_one.set_sensitive(not busy and combo.get_active()>0)
-        self.scan_button.set_sensitive(not busy and not self.artwork_scanning and any(combo.get_active()>0 for _,_,combo in self.song_actions))
+        self.scan_button.set_sensitive(not busy and not self.artwork_scanning and any(row['candidates'] for row in app.STATE['rows']))
         self.status.set_text(app.STATE['message'])
         self.choose_first.set_sensitive(not busy and any(r['candidates'] for r in app.STATE['rows']))
         self.input.set_editable(not busy);self.order.set_sensitive(not busy);self.import_button.set_sensitive(not busy)

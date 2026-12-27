@@ -2,7 +2,7 @@
 import array, json, subprocess, sys, threading
 from pathlib import Path
 from PySide6.QtCore import Qt, QTimer, QUrl, Signal, QObject, QRunnable, QThreadPool
-from PySide6.QtGui import QColor, QPainter, QPen, QDesktopServices, QIcon, QPixmap
+from PySide6.QtGui import QColor, QPainter, QPen, QDesktopServices, QIcon, QPixmap, QShortcut
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QPlainTextEdit, QComboBox, QLineEdit, QScrollArea, QSplitter,
     QProgressBar, QFileDialog, QMessageBox, QDialog, QDialogButtonBox, QFormLayout, QDoubleSpinBox,
@@ -138,7 +138,7 @@ class SongCard(QGroupBox):
             self.choice.addItem(f"{candidate['title']} · {candidate['channel']} · {clock(candidate.get('duration') or 0)}")
         self.choice.setCurrentIndex((row['choice']+1) if row['choice'] is not None else 0)
         form.addRow('Recording to download',self.choice)
-        self.cover=QLabel('Artwork preview appears here after a scan');self.cover.setObjectName('coverPreview');self.cover.setMinimumHeight(100);self.cover.setAlignment(Qt.AlignCenter);layout.addWidget(self.cover)
+        self.cover=QLabel('Artwork preview appears here after a scan');self.cover.setObjectName('coverPreview');self.cover.setMinimumHeight(100);self.cover.setAlignment(Qt.AlignCenter);self.cover.setToolTip('Shows the chosen recording or the first match');layout.addWidget(self.cover)
         self.choice.currentIndexChanged.connect(lambda _:self.refresh_cover())
         self.refresh_cover()
         actions=QHBoxLayout();actions.addWidget(button('Listen / trim',lambda:window.preview(self)));actions.addWidget(button('Download song',lambda:window.download([self])));layout.addLayout(actions)
@@ -146,7 +146,7 @@ class SongCard(QGroupBox):
         for key in ('title','artist'):self.fields[key].textChanged.connect(window.ensure_blank_cards)
     def refresh_cover(self):
         choice=self.choice.currentIndex()-1
-        path=chosen_cover(dict(self.row,choice=choice)) if choice>=0 else None
+        path=chosen_cover(dict(self.row,choice=max(choice,0)))
         marker=(choice,str(path) if path else '')
         if getattr(self,'_cover_marker',None)==marker:return
         self._cover_marker=marker
@@ -163,6 +163,8 @@ class SongCard(QGroupBox):
 class Window(QMainWindow):
     def __init__(self):
         super().__init__();self.setWindowTitle('Riffletto');self.resize(1200,800);self.cards=[];self.log_cursor=0;self.pending=False
+        QShortcut('F11',self,activated=self.toggle_fullscreen)
+        QShortcut('Escape',self,activated=self.exit_fullscreen)
         self.setWindowIcon(QIcon(str(config.ROOT/'assets/riffletto.svg')))
         root=QWidget();self.setCentralWidget(root);outer=QVBoxLayout(root)
         header=QHBoxLayout();self.heading=QLabel('♫  Riffletto');header.addWidget(self.heading);header.addStretch()
@@ -180,7 +182,7 @@ class Window(QMainWindow):
             if label=='Find Recordings All':control.setObjectName('primaryAction')
             actions.addWidget(control)
         left.addLayout(actions)
-        left.addWidget(button('Scan artwork for selected recordings',self.scan_artwork))
+        left.addWidget(button('Scan artwork',self.scan_artwork))
         tools=QHBoxLayout()
         for label,action in [('Trim a saved song',self.trim_saved),('Music folder',self.open_folder),('Save location…',self.folder)]:tools.addWidget(button(label,action))
         left.addLayout(tools)
@@ -253,16 +255,16 @@ class Window(QMainWindow):
     def scan_artwork(self):
         if self.pending or app.STATE['busy']:
             return
-        selected = [card.row['candidates'][card.choice.currentIndex()-1]
-                    for card in self.cards if card.choice.currentIndex()>0]
+        selected = [card.row['candidates'][max(card.choice.currentIndex()-1,0)]
+                    for card in self.cards if card.row['candidates']]
         if not selected:
-            self.error('Choose at least one recording to scan artwork.')
+            self.error('Find recordings before scanning artwork.')
             return
         self.artwork_progress.setRange(0, len(selected))
         self.artwork_progress.setValue(0)
         self.artwork_done = self.artwork_missing = 0
         self.artwork_total = len(selected)
-        self.artwork_status.setText('Scanning selected recordings…')
+        self.artwork_status.setText('Scanning artwork…')
 
         def work():
             results = {}
@@ -336,7 +338,7 @@ class Window(QMainWindow):
         if cover_change!=getattr(self,'_last_cover_change',None):
             self._last_cover_change=cover_change
             for card in self.cards:
-                if card.choice.currentIndex()>0:card.refresh_cover()
+                if card.row['candidates']:card.refresh_cover()
         search=app.STATE.get('search_progress',{});found=search.get('done',0);count=search.get('total',0)
         self.search_progress.setValue(int(found*100/count) if count else 0);self.search_stats.setText(f'{found}/{count} checked' if count else 'Ready')
         self.status.setText(app.STATE['message']);p=app.STATE['progress'];total=p['total'];processed=p['processed']
@@ -344,12 +346,26 @@ class Window(QMainWindow):
         self.progress.setValue(percent);self.stats.setText(f"{p['done']}/{total} downloaded · {percent}%\n{(p['received_bytes']+p['current_bytes'])/1e6:.1f} MB · {p['speed']/1e6:.2f} MB/s\n{p['skipped']} existing · {p['failed']} failed")
         self.left.setEnabled(not self.pending and not app.STATE['busy'])
         for card in self.cards:card.status.setText(card.row.get('status','')+(' · '+card.row['error'] if card.row.get('error') else ''))
+    def toggle_fullscreen(self):
+        if self.isFullScreen():
+            self.exit_fullscreen()
+        else:
+            self.was_maximized = self.isMaximized()
+            self.showFullScreen()
+
+    def exit_fullscreen(self):
+        if self.isFullScreen():
+            if getattr(self,'was_maximized',False):
+                self.showMaximized()
+            else:
+                self.showNormal()
+
     def toggle_theme(self):self.theme='light' if self.theme=='dark' else 'dark';config.save_setting('theme',self.theme);self.apply_theme()
     def apply_theme(self):
-        dark=self.theme=='dark';self.heading.setStyleSheet('font-size:28px;font-weight:700;color:'+('#f3b86c' if dark else '#8f4f13'))
-        bg,card,fg,edge=('#080b10','#151b25','#f4f5f1','#3e5661') if dark else ('#edf1f6','#ffffff','#172638','#64758b')
+        dark=self.theme=='dark';self.heading.setStyleSheet('font-size:28px;font-weight:700')
+        bg,card,fg,edge=('#000000','#252d3b','#f3f6fa','#4c5b70') if dark else ('#edf1f6','#ffffff','#172638','#64758b')
         self.theme_button.setText('☀' if dark else '☾');self.theme_button.setToolTip('Switch to light mode' if dark else 'Switch to dark mode')
-        self.setStyleSheet(f'''QWidget {{background:{bg};color:{fg};font-size:13px;}} QGroupBox,QPlainTextEdit,QLineEdit,QComboBox,QDoubleSpinBox {{background:{card};border:1px solid {edge};border-radius:8px;padding:8px;}} QGroupBox {{margin-top:10px;}} QPushButton {{background:{card};border:1px solid {edge};border-radius:10px;padding:10px;}} QPushButton:hover {{border-color:#e2a355;}} QPushButton#primaryAction {{background:#f3b86c;color:#11151b;border:0;font-weight:700;}} QPushButton#primaryAction:hover {{background:#ffd398;}} QPushButton:disabled {{color:#8290a0;}} QProgressBar {{border:1px solid {edge};border-radius:8px;text-align:center;min-height:28px;}} QProgressBar::chunk {{background:#e2a355;border-radius:8px;}} QScrollArea {{border:0;}} QLabel#coverPreview {{background:{card};border:1px solid {edge};border-radius:10px;color:#9ab4bd;}}''')
+        self.setStyleSheet(f'''QWidget {{background:{bg};color:{fg};font-size:13px;}} QGroupBox,QPlainTextEdit,QLineEdit,QComboBox,QDoubleSpinBox {{background:{card};border:1px solid {edge};border-radius:8px;padding:8px;}} QGroupBox {{margin-top:10px;}} QPushButton {{background:{card};border:1px solid {edge};border-radius:10px;padding:10px;}} QPushButton:hover {{border-color:#37aa8a;}} QPushButton#primaryAction {{background:#80edc5;color:#11151b;border:0;font-weight:700;}} QPushButton#primaryAction:hover {{background:#a2f4d8;}} QPushButton:disabled {{color:#8290a0;}} QProgressBar {{border:1px solid {edge};border-radius:8px;text-align:center;min-height:28px;}} QProgressBar::chunk {{background:#37aa8a;border-radius:8px;}} QScrollArea {{border:0;}} QLabel#coverPreview {{background:{card};border:1px solid {edge};border-radius:10px;color:#9ab4bd;}}''')
         if not dark:
             self.setStyleSheet(self.styleSheet()+"""
 QPushButton,QComboBox {background:#dce6f2;color:#172638;border:1px solid #64758b;}
@@ -357,7 +373,7 @@ QPushButton:hover {background:#c4d7ed;border:1px solid #304e73;}
 QPushButton:pressed {background:#adc8e7;}
 QPushButton:disabled {background:#e5e9ef;color:#576577;border-color:#9aa6b5;}
 QLineEdit:focus,QPlainTextEdit:focus {border:2px solid #16785f;}
-QGroupBox::title {color:#172638;} QPushButton#primaryAction {background:#9c5a18;color:white;} QPushButton#primaryAction:hover {background:#7f4710;}
+QGroupBox::title {color:#172638;} QPushButton#primaryAction {background:#147a61;color:white;} QPushButton#primaryAction:hover {background:#0b604b;}
 QComboBox QAbstractItemView {background:white;color:#172638;selection-background-color:#c4d7ed;selection-color:#172638;}
 """)
     def closeEvent(self,event):
