@@ -11,7 +11,7 @@ from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput
 import app
 import runtime_config as config
 from audio_cache import find_local, fetch_preview
-from artwork import fetch_cover, preview_candidates, preview_cover
+from artwork import chosen_cover
 
 class Signals(QObject):
     finished=Signal(object);failed=Signal(str)
@@ -130,7 +130,7 @@ class SongCard(QGroupBox):
         self.format=QComboBox();self.format.addItems(list(app.FORMATS.values()));self.format.setCurrentIndex(list(app.FORMATS).index(row.get('format','webm')) if row.get('format','webm') in app.FORMATS else 0);details_form.addRow('File type',self.format)
         self.format.currentIndexChanged.connect(lambda index:row.update(format=list(app.FORMATS)[index]))
         from PySide6.QtWidgets import QCheckBox
-        self.artwork_toggle=QCheckBox('Save recording artwork');self.artwork_toggle.setChecked(row.get('artwork',True));details_form.addRow('Artwork',self.artwork_toggle)
+        self.artwork_toggle=QCheckBox('Save album artwork');self.artwork_toggle.setChecked(row.get('artwork',True));details_form.addRow('Artwork',self.artwork_toggle)
         self.artwork_toggle.toggled.connect(lambda enabled:row.update(artwork=enabled))
         box=QVBoxLayout(self.optional);box.addWidget(details);details.hide();self.optional.toggled.connect(details.setVisible);layout.addWidget(self.optional)
         self.choice=QComboBox();self.choice.addItem('Don’t Download')
@@ -138,20 +138,18 @@ class SongCard(QGroupBox):
             self.choice.addItem(f"{candidate['title']} · {candidate['channel']} · {clock(candidate.get('duration') or 0)}")
         self.choice.setCurrentIndex((row['choice']+1) if row['choice'] is not None else 0)
         form.addRow('Recording to download',self.choice)
-        self.cover=QLabel('Artwork preview appears here after a scan');self.cover.setObjectName('coverPreview');self.cover.setMinimumHeight(100);self.cover.setAlignment(Qt.AlignCenter);self.cover.setToolTip('Shows the chosen recording or an available match');layout.addWidget(self.cover)
-        self.choice.currentIndexChanged.connect(lambda _:self.refresh_cover())
+        self.cover=QLabel('Album cover unavailable');self.cover.setObjectName('coverPreview');self.cover.setMinimumHeight(100);self.cover.setAlignment(Qt.AlignCenter);self.cover.setToolTip('Album cover matched by song title and artist');layout.addWidget(self.cover)
         self.refresh_cover()
         actions=QHBoxLayout();actions.addWidget(button('Listen / trim',lambda:window.preview(self)));actions.addWidget(button('Download song',lambda:window.download([self])));layout.addLayout(actions)
         self.status=QLabel(row.get('status',''));self.status.setWordWrap(True);layout.addWidget(self.status)
         for key in ('title','artist'):self.fields[key].textChanged.connect(window.ensure_blank_cards)
     def refresh_cover(self):
-        choice=self.choice.currentIndex()-1
-        path=preview_cover(self.row,choice)
-        marker=(choice,str(path) if path else '')
+        path=chosen_cover(self.row)
+        marker=str(path) if path else ''
         if getattr(self,'_cover_marker',None)==marker:return
         self._cover_marker=marker
         pixmap=QPixmap(str(path)) if path else QPixmap()
-        if pixmap.isNull():self.cover.setPixmap(QPixmap());self.cover.setText('Artwork preview appears here after a scan')
+        if pixmap.isNull():self.cover.setPixmap(QPixmap());self.cover.setText('Album cover unavailable')
         else:self.cover.setText('');self.cover.setPixmap(pixmap.scaled(104,104,Qt.KeepAspectRatio,Qt.SmoothTransformation))
     def sync(self):
         for key,entry in self.fields.items():self.row[key]=entry.text().strip()
@@ -177,12 +175,11 @@ class Window(QMainWindow):
         left.addWidget(QLabel('Paste song list · optional'))
         self.text=QPlainTextEdit();self.text.setPlaceholderText('One song per line, for example:\n505 - Arctic Monkeys');self.text.setMaximumHeight(190);left.addWidget(self.text)
         actions=QHBoxLayout()
-        for label,action in [('Find Recordings All',self.search),('Download all',lambda:self.download(self.cards)),('Select First Matches All',self.first)]:
+        for label,action in [('Find Recordings',self.search),('Select First Matches',self.first),('Download All',lambda:self.download(self.cards))]:
             control=button(label,action)
-            if label=='Find Recordings All':control.setObjectName('primaryAction')
+            if label=='Find Recordings':control.setObjectName('primaryAction')
             actions.addWidget(control)
         left.addLayout(actions)
-        self.scan_button=button('Scan artwork',self.scan_artwork);left.addWidget(self.scan_button)
         tools=QHBoxLayout()
         for label,action in [('Trim a saved song',self.trim_saved),('Music folder',self.open_folder),('Save location…',self.folder)]:tools.addWidget(button(label,action))
         left.addLayout(tools)
@@ -252,42 +249,6 @@ class Window(QMainWindow):
         for index,card in enumerate(self.cards,1):card.setTitle(str(index))
     def add_song(self):
         card=SongCard(app.blank_row(),self);self.cards.append(card);card.setTitle(str(len(self.cards)));self.songs.addWidget(card)
-    def scan_artwork(self):
-        if self.pending or app.STATE['busy']:
-            return
-        selected = [preview_candidates(card.row,card.choice.currentIndex()-1)
-                    for card in self.cards if card.row['candidates']]
-        if not selected:
-            self.error('Find recordings before scanning artwork.')
-            return
-        self.scan_button.setText('Scanning artwork…')
-
-        def work():
-            results = {}
-            missing = 0
-            for candidates in selected:
-                for candidate in candidates:
-                    key = candidate['id']
-                    if key not in results:
-                        try:
-                            fetch_cover(candidate)
-                            results[key] = True
-                        except (OSError, ValueError):
-                            results[key] = False
-                    if results[key]:
-                        break
-                else:
-                    missing += 1
-            return missing
-
-        def done(missing):
-            self.scan_button.setText('Scan artwork')
-            for card in self.cards:
-                card.refresh_cover()
-            app.log(f'Artwork checked for {len(selected)} songs · {missing} unavailable')
-
-        self.task(work, done)
-
     def first(self):
         for card in self.cards:
             if card.choice.count()>1:card.choice.setCurrentIndex(1)

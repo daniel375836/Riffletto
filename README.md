@@ -2,7 +2,7 @@
 
 **Turn a song list into an organized music folder.**
 
-Riffletto is a native desktop app that brings yt-dlp downloads, artist tags, recording artwork previews, audio previews and trimming into one place. Paste your list, choose the recordings you want, and save audio files ready for a local player such as VLC.
+Riffletto is a native desktop app that brings yt-dlp downloads, artist tags, album cover previews, audio previews and trimming into one place. Paste your list, choose the recordings you want, and save audio files ready for a local player such as VLC.
 
 ![Riffletto desktop interface with song list, recording controls and activity panel](docs/images/desktop.png)
 *Actual desktop interface on Linux, showing fictional example song names. Appearance varies by operating system.*
@@ -23,14 +23,14 @@ It is useful for people who already use yt-dlp, maintain an offline music folder
 ![Audio preview and trim selection with draggable mint handles](docs/images/trim.png)
 *Actual trim editor using a generated test tone. The highlighted region is the section to keep.*
 
-Click **Listen / trim** beside a song, preview the audio, and adjust the selection. Use **Trim a saved song** for an existing audio file. Cached previews can be reused for the download. Scan artwork previews the selected recording’s thumbnail or the first match with available artwork for songs with no recording selected. Review the thumbnail before saving. MP3, M4A and FLAC files receive embedded artwork when FFmpeg supports it; all supported formats also receive a matching JPEG file beside the song. Artwork is optional and does not block the audio download if unavailable.
+Click **Listen / trim** beside a song, preview the audio, and adjust the selection. Use **Trim a saved song** for an existing audio file. Cached previews can be reused for the download. Find Recordings looks up official release covers through MusicBrainz and Cover Art Archive using the song title, artist and optional album. Review the thumbnail before saving. MP3, M4A and FLAC files receive embedded artwork when FFmpeg supports it; all supported formats also receive a matching JPEG file beside the song. Artwork is optional and does not block the audio download if unavailable.
 
 ## A simple workflow
 
 1. Type a title and artist into the cards—three blank cards are always available as you type. You can also paste one `Song - Artist` per line or import the publicly visible titles from a Spotify playlist.
-2. Click **Find Recordings All** and review the results.
-3. Choose a recording, optionally scan its artwork and edit its tags, then preview or trim it.
-4. Click **Download song** for one track or **Download all** for the selected recordings.
+2. Click **Find Recordings** and review the results.
+3. Choose a recording, optionally edit its tags, then preview or trim it.
+4. Click **Download song** for one track or **Download All** for the selected recordings.
 5. Open **Music folder** to find the saved audio.
 
 Spotify import reads playlist names and artists, not Spotify audio. Downloads come from the selected YouTube recording. Only download recordings you are authorized to download.

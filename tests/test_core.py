@@ -206,11 +206,11 @@ def test_repeated_search_uses_edited_card_title(monkeypatch):
 def test_artwork_cache_rejects_invalid_file(tmp_path,monkeypatch):
     import artwork
     monkeypatch.setattr(artwork,'CACHE',tmp_path)
-    candidate={'id':'A_b-0123456'}
-    path=artwork.cover_path(candidate);path.write_bytes(b'not a jpeg'*300)
-    assert artwork.chosen_cover({'choice':0,'candidates':[candidate]}) is None
-    assert not artwork.valid_jpeg(path)
-    with pytest.raises(ValueError):artwork.cover_path({'id':'../../unsafe'})
+    row={'title':'505','artist':'Arctic Monkeys'}
+    artwork.cover_path(row).write_bytes(b'not a jpeg'*300)
+    assert artwork.chosen_cover(row) is None
+    assert artwork.cover_path(row) != artwork.cover_path(dict(row,album='A different album'))
+
 
 def test_artwork_embedded_in_mp3(tmp_path,monkeypatch):
     import artwork,shutil,subprocess
@@ -220,7 +220,6 @@ def test_artwork_embedded_in_mp3(tmp_path,monkeypatch):
     cover=tmp_path/'cover.jpg'
     subprocess.run([ffmpeg,'-v','error','-f','lavfi','-i','color=c=blue:s=120x120:d=1','-frames:v','1',str(cover)],check=True)
     monkeypatch.setattr(artwork,'fetch_cover',lambda candidate:cover)
-    monkeypatch.setattr(artwork,'chosen_cover',lambda row:cover)
     def yt(args,timeout):
         output=pathlib.Path(args[args.index('-o')+1].replace('%(ext)s','webm'))
         subprocess.run([ffmpeg,'-v','error','-f','lavfi','-i','sine=duration=1','-c:a','libopus',str(output)],check=True)
@@ -253,15 +252,18 @@ def test_artwork_scans_each_song_without_selecting_downloads(tmp_path, monkeypat
     window.render(rows)
     monkeypatch.setattr(window, 'task', lambda work, done: done(work()))
 
-    def fetch(candidate):
+    window.text.setPlainText('Song 0 - Artist\nSong 1 - Artist')
+
+    def fetch(row):
         image = QImage(100, 100, QImage.Format_RGB32)
-        image.fill(0xFFFF0000 if candidate == candidates[0] else 0xFF00FF00)
-        target = artwork.cover_path(candidate)
+        image.fill(0xFFFF0000 if row['title'] == 'Song 0' else 0xFF00FF00)
+        target = artwork.cover_path(row)
         assert image.save(str(target))
         return target
 
-    monkeypatch.setattr(qt_app, 'fetch_cover', fetch)
-    window.scan_artwork()
+    monkeypatch.setattr(artwork, 'fetch_cover', fetch)
+    monkeypatch.setattr(app, 'yt', lambda *args: json.dumps({'entries': candidates}))
+    window.search()
     cards = window.cards[:2]
     assert all(card.choice.currentIndex() == 0 for card in cards)
     previews = [card.cover.pixmap().toImage() for card in cards]
@@ -269,23 +271,14 @@ def test_artwork_scans_each_song_without_selecting_downloads(tmp_path, monkeypat
     assert previews[0].pixel(10, 10) != previews[1].pixel(10, 10)
     window.close()
 
-def test_missing_high_quality_thumbnail_falls_back_for_same_recording(tmp_path, monkeypatch):
-    from io import BytesIO
-    from urllib.error import HTTPError
+def test_album_cover_lookup_rejects_wrong_artists_and_honors_album():
     import artwork
-
-    monkeypatch.setattr(artwork, 'CACHE', tmp_path)
-    calls = []
-    thumbnail = b'\xff\xd8\xff' + b'x' * 128 + b'\xff\xd9'
-
-    def request(url, timeout):
-        calls.append(url.full_url)
-        if url.full_url.endswith('/hqdefault.jpg'):
-            raise HTTPError(url.full_url, 404, 'Missing', {}, None)
-        return BytesIO(thumbnail)
-
-    monkeypatch.setattr(artwork.urllib.request, 'urlopen', request)
-    assert artwork.fetch_cover({'id': 'AAAAAAAAAAA'}).read_bytes() == thumbnail
-    assert [url.rsplit('/', 2)[-2:] for url in calls] == [
-        ['AAAAAAAAAAA', 'hqdefault.jpg'], ['AAAAAAAAAAA', 'mqdefault.jpg'],
-    ]
+    correct = '00000000-0000-0000-0000-000000000001'
+    wrong = '00000000-0000-0000-0000-000000000002'
+    def recording(artist, release_id):
+        return {'title':'505','artist-credit':[{'name':artist}],
+                'releases':[{'id':release_id,'title':'Favourite Worst Nightmare','status':'Official'}]}
+    results = {'recordings':[recording('Another Artist',wrong),recording('Arctic Monkeys',correct)]}
+    row = {'title':'505','artist':'Arctic Monkeys','album':'Favourite Worst Nightmare'}
+    assert [release for release, _ in artwork.matching_releases(results,row)] == [correct]
+    assert not artwork.matching_releases(results,dict(row,album='Another Album'))
